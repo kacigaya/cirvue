@@ -6,6 +6,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -14,6 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import app.cirvue.R
 
 /** Dynamic color on Android 12+. Older versions use a teal scheme built from the icon color. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -31,9 +36,19 @@ fun CirvueTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = MotionScheme.expressive(),
+        typography = AlloTypography,
         content = content,
     )
 }
+
+private val Allo = FontFamily(
+    Font(R.font.allo_regular, FontWeight.Normal),
+    Font(R.font.allo_medium, FontWeight.Medium),
+    Font(R.font.allo_semibold, FontWeight.SemiBold),
+    Font(R.font.allo_bold, FontWeight.Bold),
+)
+
+private val AlloTypography = Typography(Allo)
 
 // Close to Material Theme Builder output for seed #0E5C52.
 private val LightFallback = lightColorScheme(

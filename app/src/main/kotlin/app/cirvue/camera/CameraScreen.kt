@@ -87,7 +87,7 @@ fun CameraScreen(onCaptured: (Bitmap) -> Unit, onExternal: () -> Unit, onClose: 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            runCatching { withContext(Dispatchers.IO) { decode(context, uri) } }.onSuccess(onCaptured)
+            runCatching { withContext(Dispatchers.IO) { decodePhoto(context, uri) } }.onSuccess(onCaptured)
             busy = false
         }
     }
@@ -191,7 +191,7 @@ private fun Viewfinder(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledTonalIconButton(onClick = onPick, modifier = Modifier.size(56.dp)) {
-                Icon(painterResource(R.drawable.ic_photo_library), stringResource(R.string.action_pick_photo))
+                Icon(painterResource(R.drawable.ic_image), stringResource(R.string.action_pick_photo))
             }
             LargeFloatingActionButton(
                 onClick = { if (!busy) onShutter { capture.takeBitmap(context) } },
@@ -276,7 +276,7 @@ private fun ImageProxy.toUprightBitmap(): Bitmap {
     return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
 }
 
-private fun decode(context: Context, uri: Uri): Bitmap {
+internal fun decodePhoto(context: Context, uri: Uri): Bitmap {
     val source = ImageDecoder.createSource(context.contentResolver, uri)
     return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         // Software memory: the selection crops and reads pixels.
