@@ -12,8 +12,10 @@ import ai.onnxruntime.TensorInfo
 import kotlin.math.ceil
 import kotlin.math.floor
 
+data class TextWord(val text: String, val box: RectF)
+
 /** One line of text found in an image. [box] is the axis-aligned bound in source bitmap pixels. */
-data class TextLine(val text: String, val confidence: Float, val box: RectF)
+data class TextLine(val text: String, val confidence: Float, val box: RectF, val words: List<TextWord> = emptyList())
 
 /**
  * PP-OCRv6 text detection and recognition on ONNX Runtime. Not thread-safe: use one caller
@@ -72,30 +74,42 @@ class TextRecognizer private constructor(
         }
     }
 
-    /** Finds and reads text lines, sorted top-to-bottom, then left-to-right. */
-    fun recognize(bitmap: Bitmap): List<TextLine> = detect(bitmap).mapNotNull { box ->
-        val left = floor(box.left).toInt().coerceIn(0, bitmap.width - 1)
-        val top = floor(box.top).toInt().coerceIn(0, bitmap.height - 1)
-        val right = ceil(box.right).toInt().coerceIn(left + 1, bitmap.width)
-        val bottom = ceil(box.bottom).toInt().coerceIn(top + 1, bitmap.height)
-        val crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
-        try {
-            val resized = recognitionSize(crop.width, crop.height)
-            val size = Size(maxOf(320, resized.width), 48)
-            val data = imageTensor(pixels(crop), crop.width, crop.height, resized,
-                detection = false, paddedWidth = size.width)
-            val (text, confidence) = infer(reader, data, size) { values, shape ->
-                require(shape.size == 3 && shape[0] == 1L && shape[2] == dictionary.size.toLong() &&
-                    shape[1] in 1..Int.MAX_VALUE.toLong()) {
-                    "Recognition output and dictionary differ: ${shape.contentToString()}, ${dictionary.size} entries"
+    fun read(bitmap: Bitmap, boxes: List<RectF>): List<TextLine> {
+        check(!closed) { "TextRecognizer is closed" }
+        return boxes.mapNotNull { box ->
+            val left = floor(box.left).toInt().coerceIn(0, bitmap.width - 1)
+            val top = floor(box.top).toInt().coerceIn(0, bitmap.height - 1)
+            val right = ceil(box.right).toInt().coerceIn(left + 1, bitmap.width)
+            val bottom = ceil(box.bottom).toInt().coerceIn(top + 1, bitmap.height)
+            val crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+            try {
+                val resized = recognitionSize(crop.width, crop.height)
+                val size = Size(maxOf(320, resized.width), 48)
+                val data = imageTensor(pixels(crop), crop.width, crop.height, resized,
+                    detection = false, paddedWidth = size.width)
+                val (decoded, steps) = infer(reader, data, size) { values, shape ->
+                    require(shape.size == 3 && shape[0] == 1L && shape[2] == dictionary.size.toLong() &&
+                        shape[1] in 1..Int.MAX_VALUE.toLong()) {
+                        "Recognition output and dictionary differ: ${shape.contentToString()}, ${dictionary.size} entries"
+                    }
+                    val steps = shape[1].toInt()
+                    decodeCtc(values, steps, dictionary) to steps
                 }
-                decodeCtc(values, shape[1].toInt(), dictionary)
+                val line = Box(box.left, box.top, box.right, box.bottom)
+                val words = decoded.words.flatMap { word ->
+                    wordBoxes(listOf(word), steps, size.width, resized.width, line).map {
+                        TextWord(word.text, RectF(it.left, it.top, it.right, it.bottom))
+                    }
+                }
+                if (decoded.text.isBlank()) null else TextLine(decoded.text, decoded.confidence, box, words)
+            } finally {
+                if (crop !== bitmap) crop.recycle()
             }
-            if (text.isBlank()) null else TextLine(text, confidence, box)
-        } finally {
-            if (crop !== bitmap) crop.recycle()
         }
     }
+
+    /** Finds and reads text lines, sorted top-to-bottom, then left-to-right. */
+    fun recognize(bitmap: Bitmap): List<TextLine> = read(bitmap, detect(bitmap))
 
     override fun close() {
         if (closed) return
