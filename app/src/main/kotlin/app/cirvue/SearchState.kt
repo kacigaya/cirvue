@@ -99,10 +99,11 @@ class SearchState(
 
     private var job: Job? = null
     private var boxesJob: Job? = null
+    private var wordsJob: Job? = null
     private var translateJob: Job? = null
 
     fun show(stage: Stage) {
-        job?.cancel(); boxesJob?.cancel(); translateJob?.cancel()
+        job?.cancel(); boxesJob?.cancel(); wordsJob?.cancel(); translateJob?.cancel()
         this.stage = stage
         selection = null
         cropped = null
@@ -125,8 +126,18 @@ class SearchState(
                 runCatching { recognizer.textBoxes(stage.image) }.onSuccess { boxes ->
                     textBoxes = boxes.map { Rect(it.left, it.top, it.right, it.bottom) }
                 }
-                if (tool == Tool.Text) readWords(stage) else runCatching { recognizer.warmUp() }
+                if (tool != Tool.Text) runCatching { recognizer.warmUp() }
             }
+            if (tool == Tool.Text) startReading(stage)
+        }
+    }
+
+    private fun startReading(stage: Stage.Select) {
+        if (wordsJob?.isActive == true) return
+        val boxes = boxesJob
+        wordsJob = scope.launch {
+            boxes?.join()
+            readWords(stage)
         }
     }
 
@@ -153,12 +164,7 @@ class SearchState(
         this.tool = tool
         selectWords(IntRange.EMPTY)
         val stage = stage as? Stage.Select ?: return
-        if (tool != Tool.Text) return
-        val previous = boxesJob
-        boxesJob = scope.launch {
-            previous?.join()
-            readWords(stage)
-        }
+        if (tool == Tool.Text) startReading(stage)
     }
 
     fun selectWords(range: IntRange) {

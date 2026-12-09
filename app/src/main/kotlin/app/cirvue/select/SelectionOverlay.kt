@@ -136,6 +136,7 @@ fun SelectionOverlay(
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(420, easing = EmphasizedDecelerate)) }
     val base = remember(viewSize, imageSize, enter.value) { previewFit(imageSize, viewSize, enter.value) }
     val transform = zoom.apply(base)
+    LaunchedEffect(viewSize) { zoom = zoom.clamped(base, imageSize, viewSize) }
     val current by rememberUpdatedState(transform)
     val currentBase by rememberUpdatedState(base)
 
@@ -204,7 +205,7 @@ fun SelectionOverlay(
             .fillMaxSize()
             .onSizeChanged { viewSize = Size(it.width.toFloat(), it.height.toFloat()) }
             .semantics { contentDescription = description }
-            .pointerInput(tool) {
+            .pointerInput(tool, image) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val start = down.position
@@ -426,12 +427,14 @@ fun SelectionOverlay(
                 val picked = Color(image[point.x.toInt(), point.y.toInt()])
                 val above = at.y - loupeGap - loupeRadius >= 0f
                 val center = Offset(at.x, if (above) at.y - loupeGap else at.y + loupeGap)
-                val sourceSide = (2 * loupeRadius / (transform.scale * LOUPE_ZOOM)).coerceAtLeast(1f)
+                val side = (2 * loupeRadius / (transform.scale * LOUPE_ZOOM)).roundToInt().coerceIn(1, min(image.width, image.height))
+                val sourceX = (point.x.roundToInt() - side / 2).coerceIn(0, image.width - side)
+                val sourceY = (point.y.roundToInt() - side / 2).coerceIn(0, image.height - side)
                 clipPath(Path().apply { addOval(Rect(center, loupeRadius)) }) {
                     drawImage(
                         imageBitmap,
-                        srcOffset = IntOffset((point.x - sourceSide / 2).roundToInt(), (point.y - sourceSide / 2).roundToInt()),
-                        srcSize = IntSize(sourceSide.roundToInt(), sourceSide.roundToInt()),
+                        srcOffset = IntOffset(sourceX, sourceY),
+                        srcSize = IntSize(side, side),
                         dstOffset = IntOffset((center.x - loupeRadius).roundToInt(), (center.y - loupeRadius).roundToInt()),
                         dstSize = IntSize((2 * loupeRadius).roundToInt(), (2 * loupeRadius).roundToInt()),
                         filterQuality = FilterQuality.None,
