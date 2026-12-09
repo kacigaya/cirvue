@@ -2,10 +2,9 @@ package app.cirvue.ui
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,7 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,7 +34,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -43,23 +45,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.cirvue.Panel
 import app.cirvue.R
@@ -87,8 +98,9 @@ fun SearchScreen(
         Stage.Blocked -> Blocked(onCamera = onCamera, onClose = onClose)
         is Stage.Select -> {
             // Back first clears the selection, then returns to the camera for a photo, then closes.
-            BackHandler(enabled = state.selection != null || stage.source == Source.Camera) {
-                if (state.selection != null) state.show(stage) else onCamera()
+            val selected = state.selection != null || state.lines.isNotEmpty()
+            BackHandler(enabled = selected || stage.source == Source.Camera) {
+                if (selected) state.pickTool(state.tool) else onCamera()
             }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 SelectionOverlay(
@@ -96,16 +108,21 @@ fun SearchScreen(
                     tool = state.tool,
                     selection = state.selection,
                     textBoxes = state.textBoxes,
+                    lines = state.lines,
                     description = stringResource(R.string.selection_description),
                     onSelect = state::select,
-                )
+                    onToggleLine = state::toggleLine,
+                    onAddLines = state::addLines,
+                ) {
+                    if (state.panel == Panel.Hidden) LineActions(state)
+                }
                 AnimatedVisibility(
-                    visible = state.selection == null,
+                    visible = !selected,
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp),
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
-                    HintPill(stringResource(R.string.hint_select))
+                    HintPill(stringResource(if (state.tool == Tool.Text) R.string.hint_text else R.string.hint_select))
                 }
                 Column(
                     Modifier
@@ -125,7 +142,7 @@ fun SearchScreen(
                     }
                     SelectToolbar(
                         tool = state.tool,
-                        onTool = { state.tool = it },
+                        onTool = state::pickTool,
                         onCamera = onCamera,
                         onClose = onClose,
                     )
@@ -155,17 +172,54 @@ private fun SelectToolbar(tool: Tool, onTool: (Tool) -> Unit, onCamera: () -> Un
             checkedContainerColor = MaterialTheme.colorScheme.primary,
             checkedContentColor = MaterialTheme.colorScheme.onPrimary,
         )
-        IconToggleButton(checked = tool == Tool.Draw, onCheckedChange = { onTool(Tool.Draw) }, colors = toggleColors) {
-            Icon(painterResource(R.drawable.ic_gesture), stringResource(R.string.tool_draw))
+        listOf(
+            Triple(Tool.Draw, R.drawable.ic_gesture, R.string.tool_draw),
+            Triple(Tool.Box, R.drawable.ic_crop_free, R.string.tool_box),
+            Triple(Tool.Text, R.drawable.ic_text, R.string.tool_text),
+        ).forEach { (item, icon, label) ->
+            val checked = tool == item
+            val width by animateDpAsState(if (checked) 64.dp else 48.dp, MaterialTheme.motionScheme.fastSpatialSpec())
+            IconToggleButton(
+                checked = checked,
+                onCheckedChange = { onTool(item) },
+                colors = toggleColors,
+                shapes = IconButtonDefaults.toggleableShapes(),
+                modifier = Modifier.width(width),
+            ) {
+                Icon(painterResource(icon), stringResource(label))
+            }
         }
-        IconToggleButton(checked = tool == Tool.Box, onCheckedChange = { onTool(Tool.Box) }, colors = toggleColors) {
-            Icon(painterResource(R.drawable.ic_crop_free), stringResource(R.string.tool_box))
-        }
+        VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = LocalContentColor.current.copy(alpha = 0.3f))
         IconButton(onClick = onCamera) {
             Icon(painterResource(R.drawable.ic_photo_camera), stringResource(R.string.action_camera))
         }
         IconButton(onClick = onClose) {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LineActions(state: SearchState) {
+    val label = stringResource(R.string.selected_text_actions)
+    HorizontalFloatingToolbar(
+        expanded = true,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        modifier = Modifier.semantics { contentDescription = label },
+    ) {
+        TextButton(onClick = state::copyLines, shapes = ButtonDefaults.shapes()) {
+            Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.action_copy))
+        }
+        TextButton(onClick = state::selectAllLines, shapes = ButtonDefaults.shapes()) {
+            Text(stringResource(R.string.action_select_all))
+        }
+        Button(onClick = state::searchLines, shapes = ButtonDefaults.shapes()) {
+            Icon(painterResource(R.drawable.ic_search), null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.action_search))
         }
     }
 }
@@ -212,7 +266,7 @@ private fun ResultPanel(state: SearchState, onOpenApp: () -> Unit, modifier: Mod
                         QueryField(state)
                     }
                     is Panel.Ready -> {
-                        Recognized(panel.query)
+                        Recognized(panel.query, state::copyQuery)
                         QueryField(state)
                         if (panel.query.suggestions.isNotEmpty()) {
                             Row(
@@ -233,26 +287,36 @@ private fun ResultPanel(state: SearchState, onOpenApp: () -> Unit, modifier: Mod
 
 /** What Cirvue found in the selection, and a notice when the user must check the query. */
 @Composable
-private fun Recognized(query: Query) {
+private fun Recognized(query: Query, onCopy: () -> Unit) {
     val seen = query.seen
+    val textOnly = seen == null && !query.productCode
     val title = when {
         query.productCode -> stringResource(R.string.found_product_code)
-        seen == null -> null
+        seen == null -> stringResource(R.string.found_text)
         seen.type.isEmpty() -> nameLabel(seen)
         else -> seen.type
     }
-    if (title != null) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (seen != null && seen.type.isNotEmpty() && seen.name.isNotEmpty()) {
-            Text(
-                nameLabel(seen),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+            if (seen != null && seen.type.isNotEmpty() && seen.name.isNotEmpty()) {
+                Text(
+                    nameLabel(seen),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (textOnly) {
+            FilledTonalButton(onClick = onCopy, shapes = ButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.action_copy))
+            }
         }
     }
     if (query.review) {
-        Row(Modifier.padding(top = if (title != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painterResource(R.drawable.ic_shield),
                 contentDescription = null,
@@ -267,7 +331,7 @@ private fun Recognized(query: Query) {
             )
         }
     }
-    if (title != null || query.review) Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(12.dp))
 }
 
 /** A name that text in the image does not confirm is a guess, and the label says so. */
@@ -276,29 +340,50 @@ private fun nameLabel(seen: Seen): String =
     if (seen.confirmed) seen.name else stringResource(R.string.found_maybe, seen.name)
 
 /** The query field, the Search button, and the other places to search. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QueryField(state: SearchState) {
     QueryRow(state)
-    // Wraps on narrow screens, so no action hides behind a scroll.
-    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val hasQuery = state.query.isNotBlank()
-        ActionChip(R.drawable.ic_image, R.string.action_images, hasQuery) { state.submit(Vertical.Images) }
-        ActionChip(R.drawable.ic_shopping_bag, R.string.action_shopping, hasQuery) { state.submit(Vertical.Shopping) }
-        // Sends the image to an app the user picks. Nothing else in Cirvue does that.
-        if (state.cropped != null) {
-            ActionChip(R.drawable.ic_image_search, R.string.action_share_image, true, state::shareImage)
+    val places = listOf(
+        Vertical.Web to R.string.place_web,
+        Vertical.Images to R.string.action_images,
+        Vertical.Shopping to R.string.action_shopping,
+    )
+    val searchIn = stringResource(R.string.search_in)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).semantics { contentDescription = searchIn },
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        places.forEachIndexed { index, (vertical, label) ->
+            val checked = state.vertical == vertical
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { state.vertical = vertical },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    places.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+            ) {
+                if (checked) {
+                    Icon(painterResource(R.drawable.ic_check), null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                }
+                Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
-}
-
-@Composable
-private fun ActionChip(@DrawableRes icon: Int, @StringRes label: Int, enabled: Boolean, onClick: () -> Unit) {
-    AssistChip(
-        onClick = onClick,
-        label = { Text(stringResource(label)) },
-        enabled = enabled,
-        leadingIcon = { Icon(painterResource(icon), null, Modifier.size(AssistChipDefaults.IconSize)) },
-    )
+    // Sends the image to an app the user picks. Nothing else in Cirvue does that.
+    if (state.cropped != null) {
+        AssistChip(
+            onClick = state::shareImage,
+            label = { Text(stringResource(R.string.action_share_image)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_image_search), null, Modifier.size(AssistChipDefaults.IconSize)) },
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
 }
 
 @Composable

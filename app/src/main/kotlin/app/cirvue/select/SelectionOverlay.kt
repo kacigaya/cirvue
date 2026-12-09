@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import app.cirvue.Tool
 
 private const val SCRIM_IDLE = 0.32f
@@ -67,10 +70,16 @@ fun SelectionOverlay(
     tool: Tool,
     selection: Selection?,
     textBoxes: List<Rect>,
+    lines: Set<Int>,
     description: String,
     onSelect: (Selection) -> Unit,
+    onToggleLine: (Int) -> Unit,
+    onAddLines: (Set<Int>) -> Unit,
     modifier: Modifier = Modifier,
+    lineActions: @Composable () -> Unit = {},
 ) {
+    val toggleLine by rememberUpdatedState(onToggleLine)
+    val addLines by rememberUpdatedState(onAddLines)
     val imageBitmap = remember(image) { image.asImageBitmap() }
     val imageSize = remember(image) { Size(image.width.toFloat(), image.height.toFloat()) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -130,7 +139,7 @@ fun SelectionOverlay(
                         if (!change.pressed) break
                         if (!dragging && (change.position - start).getDistance() > touchSlop) {
                             dragging = true
-                            if (tool == Tool.Box) boxStart = start
+                            if (tool != Tool.Draw) boxStart = start
                         }
                         if (dragging) {
                             if (tool == Tool.Draw) trail += change.position else boxEnd = change.position
@@ -143,7 +152,15 @@ fun SelectionOverlay(
                         else -> boundsOf(listOfNotNull(boxStart, boxEnd))
                     }
                     val imageRect = Rect(Offset.Zero, imageSize)
-                    if (gesture == null || SelectionGeometry.isTooSmall(gesture, minSelection)) {
+                    if (tool == Tool.Text) {
+                        if (gesture == null || SelectionGeometry.isTooSmall(gesture, minSelection)) {
+                            val point = transform.toImage(gesture?.center ?: start)
+                            SelectionGeometry.lineAt(point, textBoxes, tapSlop / transform.scale)?.let(toggleLine)
+                        } else {
+                            val area = Rect(transform.toImage(gesture.topLeft), transform.toImage(gesture.bottomRight))
+                            addLines(SelectionGeometry.linesIn(area, textBoxes))
+                        }
+                    } else if (gesture == null || SelectionGeometry.isTooSmall(gesture, minSelection)) {
                         val point = transform.toImage(gesture?.center ?: start)
                         // Taps on the letterbox margin around a photo select nothing.
                         if (imageRect.contains(point)) {
@@ -186,6 +203,16 @@ fun SelectionOverlay(
                 drawEdgeGlow(glowColors, spin, enter.value, strokeWidth)
             }
 
+            if (tool == Tool.Text) {
+                val pad = 2.dp.toPx()
+                val corner = CornerRadius(4.dp.toPx())
+                textBoxes.forEachIndexed { i, box ->
+                    val r = transform.toView(box).inflate(pad)
+                    val color = if (i in lines) colors.primary.copy(alpha = 0.4f * enter.value) else Color.White.copy(alpha = 0.2f * enter.value)
+                    drawRoundRect(color, r.topLeft, r.size, corner)
+                }
+            }
+
             if (trail.size > 1) drawTrail(trail, glowColors, strokeWidth)
             val a = boxStart
             val b = boxEnd
@@ -193,8 +220,27 @@ fun SelectionOverlay(
                 drawSelectionFrame(boundsOf(listOf(a, b)), radius, glowColors, strokeWidth)
             }
         }
+        val picked = lines.mapNotNull { textBoxes.getOrNull(it)?.let(transform::toView) }
+        if (tool == Tool.Text && picked.isNotEmpty()) {
+            val top = picked.minOf { it.top }
+            val bottom = picked.maxOf { it.bottom }
+            val center = (picked.minOf { it.left } + picked.maxOf { it.right }) / 2f
+            Box(
+                Modifier.layout { measurable, constraints ->
+                    val bar = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    val margin = 16.dp.toPx()
+                    val gap = 12.dp.toPx()
+                    val x = (center - bar.width / 2f).coerceIn(margin, (constraints.maxWidth - bar.width - margin).coerceAtLeast(margin))
+                    val above = top - gap - bar.height
+                    val y = if (above >= ACTIONS_TOP_LIMIT.dp.toPx()) above else bottom + gap
+                    layout(constraints.maxWidth, constraints.maxHeight) { bar.place(x.roundToInt(), y.roundToInt()) }
+                },
+            ) { lineActions() }
+        }
     }
 }
+
+private const val ACTIONS_TOP_LIMIT = 96
 
 private fun DrawScope.drawEdgeGlow(colors: List<Color>, angle: Float, alpha: Float, width: Float) {
     val brush = rotatingSweep(colors, angle, center)
