@@ -16,29 +16,20 @@ class SelectionTest {
         checkTransform(Size(200f, 400f), Size(600f, 400f), 1f, Offset(200f, 0f))
     }
 
-    @Test fun readingOrderGroupsRowsTopToBottomThenLeftToRight() {
-        val right = Rect(120f, 12f, 200f, 32f)
-        val left = Rect(10f, 10f, 100f, 30f)
-        val below = Rect(10f, 50f, 100f, 70f)
-        val boxes = listOf(below, right, left)
-        assertEquals(listOf(left, right, below), SelectionGeometry.readingOrder(boxes, setOf(0, 1, 2)))
-        assertEquals(listOf(right, below), SelectionGeometry.readingOrder(boxes, setOf(0, 1, 9)))
+    @Test fun zoomKeepsPointUnderCentroidAndClampsToImage() {
+        val image = Size(100f, 200f)
+        val view = Size(100f, 200f)
+        val base = FitTransform.of(image, view)
+        val zoomed = Zoom().by(2f, Offset(50f, 100f), Offset.Zero, base, image, view)
+        assertEquals(Offset(50f, 100f), zoomed.apply(base).toView(Offset(50f, 100f)))
+        val dragged = zoomed.by(1f, Offset(50f, 100f), Offset(500f, 0f), base, image, view)
+        assertEquals(Offset(0f, -100f), dragged.pan)
+        assertEquals(Zoom.MAX, Zoom().by(100f, Offset.Zero, Offset.Zero, base, image, view).scale)
+        assertEquals(Zoom(), Zoom().by(0.5f, Offset(10f, 10f), Offset(5f, 5f), base, image, view))
     }
 
-    @Test fun lineAtPicksSmallestBoxAndNullOffText() {
-        val boxes = listOf(Rect(0f, 0f, 100f, 100f), Rect(40f, 40f, 60f, 60f))
-        assertEquals(1, SelectionGeometry.lineAt(Offset(62f, 50f), boxes, 4f))
-        assertEquals(null, SelectionGeometry.lineAt(Offset(150f, 150f), boxes, 4f))
-    }
-
-    @Test fun linesInReturnsEveryBoxTheDragTouches() {
-        val boxes = listOf(Rect(0f, 0f, 50f, 10f), Rect(0f, 20f, 50f, 30f), Rect(0f, 40f, 50f, 50f))
-        assertEquals(setOf(0, 1), SelectionGeometry.linesIn(Rect(10f, 5f, 20f, 25f), boxes))
-    }
-
-    @Test fun lineCropPadsByLineHeightAndStaysInImage() {
-        assertEquals(Rect(7f, 7f, 113f, 33f), SelectionGeometry.lineCrop(Rect(10f, 10f, 110f, 30f), Size(200f, 200f)))
-        assertEquals(Rect(0f, 0f, 50f, 23f), SelectionGeometry.lineCrop(Rect(0f, 0f, 50f, 20f), Size(50f, 100f)))
+    @Test fun objectRegionIsClampedSquare() {
+        assertEquals(Rect(0f, 0f, 40f, 40f), SelectionGeometry.objectRegion(Offset(10f, 10f), Size(100f, 200f)))
     }
 
     @Test fun tapPicksSmallestTextBoxIncludingSlop() {

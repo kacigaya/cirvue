@@ -9,6 +9,9 @@ import app.cirvue.ocr.TextLine
 import app.cirvue.ocr.TextRecognizer
 import app.cirvue.search.Query
 import app.cirvue.search.QueryBuilder
+import app.cirvue.select.Subject
+import app.cirvue.select.SubjectCutter
+import app.cirvue.translate.Translation
 import app.cirvue.vlm.VisionModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,14 +25,20 @@ import java.util.concurrent.atomic.AtomicReference
  * use and stay loaded until [release]. All native calls run on one thread, because neither
  * model is thread-safe.
  */
-class Recognizer(private val models: ModelStore, private val threads: Int = defaultThreads()) {
+class Recognizer(
+    private val models: ModelStore,
+    private val subjectModel: () -> ByteArray,
+    private val threads: Int = defaultThreads(),
+) {
     private val native = Dispatchers.Default.limitedParallelism(1)
     private var ocr: TextRecognizer? = null
+    private var cutter: SubjectCutter? = null
     private var vlm: VisionModel? = null
     private var vlmPack: ModelPack? = null
 
     val hasText: Boolean get() = models.isInstalled(ModelPack.Text)
     val hasVision: Boolean get() = visionPack() != null
+    val canTranslate: Boolean get() = models.isInstalled(ModelPack.VisionFull)
 
     /**
      * Text regions of the whole image, so a tap can select a line. Empty without OCR. Detection
@@ -41,6 +50,22 @@ class Recognizer(private val models: ModelStore, private val threads: Int = defa
         if (scale == 1f) return@withContext ocr.detect(image)
         val small = image.scale((image.width * scale).toInt(), (image.height * scale).toInt())
         ocr.detect(small).map { RectF(it.left / scale, it.top / scale, it.right / scale, it.bottom / scale) }
+    }
+
+    suspend fun readLines(image: Bitmap, boxes: List<RectF>): List<TextLine> = withContext(native) {
+        textRecognizer()?.read(image, boxes).orEmpty().filter { it.confidence >= MIN_CONFIDENCE }
+    }
+
+    suspend fun subjects(image: Bitmap): List<Subject> = withContext(native) {
+        val cutter = cutter ?: SubjectCutter.open(subjectModel(), threads).also { cutter = it }
+        cutter.cut(image)
+    }
+
+    suspend fun translate(image: Bitmap, texts: List<String>, target: String): List<String?> {
+        val answer = runVision(fullOnly = true) { model ->
+            model.describe(image, Translation.prompt(texts, target), Translation.maxTokens(texts))
+        }
+        return Translation.parse(answer.orEmpty(), texts.size)
     }
 
     /** Loads the models ahead of the first search, so the first result comes sooner. */
@@ -60,23 +85,21 @@ class Recognizer(private val models: ModelStore, private val threads: Int = defa
         QueryBuilder.build(texts, coverage, description)
     }
 
-    suspend fun readText(crop: Bitmap): String = withContext(native) {
-        textRecognizer()?.recognize(crop).orEmpty()
-            .filter { it.confidence >= MIN_CONFIDENCE }
-            .joinToString(" ") { it.text }
+    private suspend fun describe(crop: Bitmap, texts: List<String>): String? = runVision(fullOnly = false) { model ->
+        if (vlmPack == ModelPack.VisionFull) {
+            model.describe(crop, fullPrompt(texts), FULL_MAX_TOKENS)
+        } else {
+            model.describe(crop, litePrompt(texts), LITE_MAX_TOKENS)
+        }
     }
 
-    private suspend fun describe(crop: Bitmap, texts: List<String>): String? = coroutineScope {
+    private suspend fun runVision(fullOnly: Boolean, block: (VisionModel) -> String): String? = coroutineScope {
         // One task looks up and runs the model, so release() cannot close it in between.
         val running = AtomicReference<VisionModel?>()
         val job = async(native) {
-            visionModel()?.let { model ->
+            visionModel()?.takeIf { !fullOnly || vlmPack == ModelPack.VisionFull }?.let { model ->
                 running.set(model)
-                if (vlmPack == ModelPack.VisionFull) {
-                    model.describe(crop, fullPrompt(texts), FULL_MAX_TOKENS)
-                } else {
-                    model.describe(crop, litePrompt(texts), LITE_MAX_TOKENS)
-                }
+                block(model)
             }
         }
         try {
@@ -90,6 +113,7 @@ class Recognizer(private val models: ModelStore, private val threads: Int = defa
 
     suspend fun release() = withContext(native) {
         ocr?.close(); ocr = null
+        cutter?.close(); cutter = null
         vlm?.close(); vlm = null; vlmPack = null
     }
 

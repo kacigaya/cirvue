@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,7 @@ import app.cirvue.capture.Source
 import app.cirvue.search.Query
 import app.cirvue.search.Seen
 import app.cirvue.search.Vertical
+import app.cirvue.select.Pixels
 import app.cirvue.select.SelectionOverlay
 
 @Composable
@@ -98,7 +100,7 @@ fun SearchScreen(
         Stage.Blocked -> Blocked(onCamera = onCamera, onClose = onClose)
         is Stage.Select -> {
             // Back first clears the selection, then returns to the camera for a photo, then closes.
-            val selected = state.selection != null || state.lines.isNotEmpty()
+            val selected = state.selection != null || !state.words.isEmpty() || state.panel is Panel.Color
             BackHandler(enabled = selected || stage.source == Source.Camera) {
                 if (selected) state.pickTool(state.tool) else onCamera()
             }
@@ -107,22 +109,32 @@ fun SearchScreen(
                     image = stage.image,
                     tool = state.tool,
                     selection = state.selection,
+                    subject = state.subject,
                     textBoxes = state.textBoxes,
-                    lines = state.lines,
+                    layout = state.layout,
+                    words = state.words,
+                    styles = state.styles,
+                    translations = if (state.translated) state.translations else emptyMap(),
                     description = stringResource(R.string.selection_description),
                     onSelect = state::select,
-                    onToggleLine = state::toggleLine,
-                    onAddLines = state::addLines,
+                    onSelectWords = state::selectWords,
+                    onPickColor = state::pickColor,
                 ) {
-                    if (state.panel == Panel.Hidden) LineActions(state)
+                    if (state.panel == Panel.Hidden) WordActions(state)
                 }
+                val status = state.tool == Tool.Text && (state.translating || state.translated || state.translateFailed)
                 AnimatedVisibility(
-                    visible = !selected,
+                    visible = !selected || status,
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp),
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
-                    HintPill(stringResource(if (state.tool == Tool.Text) R.string.hint_text else R.string.hint_select))
+                    when {
+                        state.tool == Tool.Text && state.translating -> HintPill(stringResource(R.string.translating))
+                        state.tool == Tool.Text && state.translated -> HintPill(stringResource(R.string.action_show_original), state::showOriginal)
+                        state.tool == Tool.Text && state.translateFailed -> HintPill(stringResource(R.string.translation_failed))
+                        else -> HintPill(stringResource(hint(state)))
+                    }
                 }
                 Column(
                     Modifier
@@ -152,14 +164,25 @@ fun SearchScreen(
     }
 }
 
+private fun hint(state: SearchState): Int = when (state.tool) {
+    Tool.Text -> if (state.reading) R.string.hint_reading else R.string.hint_text
+    Tool.Color -> R.string.hint_color
+    else -> R.string.hint_select
+}
+
 @Composable
-private fun HintPill(text: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+private fun HintPill(text: String, onClick: (() -> Unit)? = null) {
+    val content = @Composable {
         Text(
             text,
             Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             style = MaterialTheme.typography.labelLarge,
         )
+    }
+    if (onClick == null) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) { content() }
+    } else {
+        Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) { content() }
     }
 }
 
@@ -176,6 +199,7 @@ private fun SelectToolbar(tool: Tool, onTool: (Tool) -> Unit, onCamera: () -> Un
             Triple(Tool.Draw, R.drawable.ic_gesture, R.string.tool_draw),
             Triple(Tool.Box, R.drawable.ic_crop_free, R.string.tool_box),
             Triple(Tool.Text, R.drawable.ic_text, R.string.tool_text),
+            Triple(Tool.Color, R.drawable.ic_colorize, R.string.tool_color),
         ).forEach { (item, icon, label) ->
             val checked = tool == item
             val width by animateDpAsState(if (checked) 64.dp else 48.dp, MaterialTheme.motionScheme.fastSpatialSpec())
@@ -201,25 +225,63 @@ private fun SelectToolbar(tool: Tool, onTool: (Tool) -> Unit, onCamera: () -> Un
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LineActions(state: SearchState) {
+private fun WordActions(state: SearchState) {
     val label = stringResource(R.string.selected_text_actions)
     HorizontalFloatingToolbar(
         expanded = true,
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
         modifier = Modifier.semantics { contentDescription = label },
     ) {
-        TextButton(onClick = state::copyLines, shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = state::copyWords, shapes = ButtonDefaults.shapes()) {
             Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.action_copy))
         }
-        TextButton(onClick = state::selectAllLines, shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = state::selectAllWords, shapes = ButtonDefaults.shapes()) {
             Text(stringResource(R.string.action_select_all))
         }
-        Button(onClick = state::searchLines, shapes = ButtonDefaults.shapes()) {
+        if (state.canTranslate && !state.translating) {
+            IconButton(onClick = state::translateWords) {
+                Icon(painterResource(R.drawable.ic_translate), stringResource(R.string.action_translate))
+            }
+        }
+        Button(onClick = state::searchWords, shapes = ButtonDefaults.shapes()) {
             Icon(painterResource(R.drawable.ic_search), null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.action_search))
+        }
+    }
+}
+
+@Composable
+private fun ColorResult(argb: Int, onCopy: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .background(Color(argb), MaterialTheme.shapes.large)
+                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large),
+        )
+        Spacer(Modifier.size(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(
+                stringResource(R.string.color_copy_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Row(
+        Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(Pixels.hex(argb), Pixels.rgb(argb), Pixels.hsl(argb)).forEach { value ->
+            AssistChip(
+                onClick = { onCopy(value) },
+                label = { Text(value, maxLines = 1) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(AssistChipDefaults.IconSize)) },
+            )
         }
     }
 }
@@ -241,6 +303,7 @@ private fun ResultPanel(state: SearchState, onOpenApp: () -> Unit, modifier: Mod
             Column(Modifier.padding(20.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                 when (panel) {
                     Panel.Hidden -> Unit
+                    is Panel.Color -> ColorResult(panel.argb, state::copyValue)
                     Panel.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(40.dp))
                         Spacer(Modifier.size(12.dp))
