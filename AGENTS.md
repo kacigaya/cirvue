@@ -39,6 +39,7 @@ Do not commit host-specific paths.
 ./gradlew :app:assembleDebug          # build the APK
 ./gradlew testDebugUnitTest           # JVM unit tests, all modules
 ./gradlew :app:lintDebug              # Android lint
+uv run tools/readme-art.py            # rebuild assets/readme/ after README image text changes
 ```
 
 ## Device tests
