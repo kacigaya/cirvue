@@ -42,6 +42,12 @@ Do not commit host-specific paths.
 uv run tools/readme-art.py            # rebuild assets/readme/ after README image text changes
 ```
 
+Website (`web/`, Next.js static export for GitHub Pages, Node 22+ and npm; see `web/README.md`):
+
+```sh
+cd web && npm ci && npm test && npm run typecheck && NEXT_PUBLIC_BASE_PATH=/cirvue npm run build
+```
+
 ## Device tests
 
 Use the redroid container `velin-android` (Android 15, arm64, no camera). See `docs/DEVICE-TESTING.md`.
