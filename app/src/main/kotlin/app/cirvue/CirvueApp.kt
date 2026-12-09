@@ -15,7 +15,7 @@ class CirvueApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings by lazy { Settings(this) }
     val models by lazy { ModelStore(this) }
-    val recognizer by lazy { Recognizer(models) }
+    val recognizer by lazy { Recognizer(models, { assets.open("subject/u2netp.onnx").use { it.readBytes() } }) }
 
     @Suppress("DEPRECATION") // TRIM_MEMORY_BACKGROUND is the documented signal we need.
     override fun onTrimMemory(level: Int) {

@@ -34,6 +34,33 @@ data class FitTransform(val scale: Float, val offset: Offset) {
     }
 }
 
+data class Zoom(val scale: Float = 1f, val pan: Offset = Offset.Zero) {
+    fun apply(base: FitTransform) = FitTransform(base.scale * scale, base.offset * scale + pan)
+
+    fun by(factor: Float, centroid: Offset, move: Offset, base: FitTransform, image: Size, view: Size): Zoom {
+        val next = (scale * factor).coerceIn(1f, MAX)
+        val step = next / scale
+        return Zoom(next, (pan - centroid) * step + centroid + move).clamped(base, image, view)
+    }
+
+    fun clamped(base: FitTransform, image: Size, view: Size): Zoom {
+        fun axis(pan: Float, offset: Float, length: Float, viewLength: Float): Float {
+            val shown = length * base.scale * scale
+            val origin = offset * scale
+            return if (shown <= viewLength) (viewLength - shown) / 2f - origin
+            else pan.coerceIn(viewLength - shown - origin, 0f - origin)
+        }
+        return Zoom(scale, Offset(
+            axis(pan.x, base.offset.x, image.width, view.width),
+            axis(pan.y, base.offset.y, image.height, view.height),
+        ))
+    }
+
+    companion object {
+        const val MAX = 12f
+    }
+}
+
 object SelectionGeometry {
     /** Share of the image's short side used for a tap that hits no text. */
     const val TAP_SQUARE_FRACTION = 0.35f
@@ -49,9 +76,7 @@ object SelectionGeometry {
         val hit = textBoxes
             .filter { it.inflate(slop).contains(point) }
             .minByOrNull { it.width * it.height }
-        if (hit != null) return hit
-        val side = min(image.width, image.height) * TAP_SQUARE_FRACTION
-        return Rect(center = point, radius = side / 2f).intersect(Rect(Offset.Zero, image))
+        return hit ?: square(point, image, TAP_SQUARE_FRACTION)
     }
 
     /** Pads [bounds] by [padFraction], enforces [MIN_CROP], and clamps it to the image. */
@@ -66,32 +91,14 @@ object SelectionGeometry {
     /** True if the gesture is too small to be a deliberate selection. */
     fun isTooSmall(bounds: Rect, minSide: Float): Boolean = max(bounds.width, bounds.height) < minSide
 
-    fun lineAt(point: Offset, textBoxes: List<Rect>, slop: Float): Int? =
-        textBoxes.indices
-            .filter { textBoxes[it].inflate(slop).contains(point) }
-            .minByOrNull { textBoxes[it].width * textBoxes[it].height }
+    fun objectRegion(point: Offset, image: Size): Rect = square(point, image, OBJECT_SQUARE_FRACTION)
 
-    fun linesIn(area: Rect, textBoxes: List<Rect>): Set<Int> =
-        textBoxes.indices.filter { textBoxes[it].overlaps(area) }.toSet()
-
-    fun readingOrder(textBoxes: List<Rect>, picked: Set<Int>): List<Rect> {
-        val rows = mutableListOf<MutableList<Rect>>()
-        for (box in picked.mapNotNull(textBoxes::getOrNull).sortedBy { it.top }) {
-            val row = rows.lastOrNull()
-            val first = row?.first()
-            if (row != null && first != null && min(first.bottom, box.bottom) - max(first.top, box.top) > min(first.height, box.height) / 2f) {
-                row += box
-            } else {
-                rows += mutableListOf(box)
-            }
-        }
-        return rows.flatMap { row -> row.sortedBy { it.left } }
+    private fun square(point: Offset, image: Size, fraction: Float): Rect {
+        val side = min(image.width, image.height) * fraction
+        return Rect(center = point, radius = side / 2f).intersect(Rect(Offset.Zero, image))
     }
 
-    fun lineCrop(box: Rect, image: Size): Rect =
-        box.inflate(box.height * LINE_PAD).intersect(Rect(Offset.Zero, image))
-
-    private const val LINE_PAD = 0.15f
+    private const val OBJECT_SQUARE_FRACTION = 0.6f
 }
 
 internal fun boundsOf(points: List<Offset>): Rect {

@@ -50,7 +50,16 @@
     <string name="tool_draw">Draw</string>
     <string name="tool_box">Box</string>
     <string name="tool_text">Text</string>
-    <string name="hint_text">Tap or drag over text to select it</string>
+    <string name="tool_color">Color</string>
+    <string name="hint_text">Tap a word, or drag over text to select it</string>
+    <string name="hint_reading">Reading text…</string>
+    <string name="hint_color">Touch and drag to pick a color</string>
+    <string name="action_translate">Translate</string>
+    <string name="action_show_original">Translated · Tap to show original</string>
+    <string name="translating">Translating on this device…</string>
+    <string name="translation_failed">Could not translate this text</string>
+    <string name="color_title">Color</string>
+    <string name="color_copy_hint">Tap a value to copy it</string>
     <string name="selected_text_actions">Selected text</string>
     <string name="action_copy">Copy</string>
     <string name="action_select_all">All</string>

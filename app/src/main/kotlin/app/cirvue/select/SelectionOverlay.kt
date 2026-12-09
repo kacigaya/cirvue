@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.SweepGradient
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +14,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -31,86 +36,143 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import app.cirvue.Tool
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-private const val SCRIM_IDLE = 0.32f
-private const val SCRIM_SELECTED = 0.55f
+private const val SCRIM_SELECTED = 0.5f
+private const val INSET = 0.87f
+private const val BACKDROP_DOWNSCALE = 24
+private const val BACKDROP_TINT = 0.35f
+private const val LOUPE_ZOOM = 4f
+private const val LIFT = 0.025f
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
-/**
- * The image with a scrim and a moving edge glow. Drawing makes a lasso, dragging in box mode
- * makes a rectangle, and a short touch is a tap. All results go to [onSelect] in image pixels.
- */
+private sealed interface Gesture {
+    data object Pending : Gesture
+    data object Pinch : Gesture
+    data class Sweep(val anchor: Int) : Gesture
+    data class Handle(val fixed: Int, val grip: Offset) : Gesture
+}
+
 @Composable
 fun SelectionOverlay(
     image: Bitmap,
     tool: Tool,
     selection: Selection?,
+    subject: Subject?,
     textBoxes: List<Rect>,
-    lines: Set<Int>,
+    layout: TextLayout,
+    words: IntRange,
+    styles: List<LineStyle>,
+    translations: Map<Int, String>,
     description: String,
     onSelect: (Selection) -> Unit,
-    onToggleLine: (Int) -> Unit,
-    onAddLines: (Set<Int>) -> Unit,
+    onSelectWords: (IntRange) -> Unit,
+    onPickColor: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    lineActions: @Composable () -> Unit = {},
+    wordActions: @Composable () -> Unit = {},
 ) {
-    val toggleLine by rememberUpdatedState(onToggleLine)
-    val addLines by rememberUpdatedState(onAddLines)
+    val select by rememberUpdatedState(onSelect)
+    val selectWords by rememberUpdatedState(onSelectWords)
+    val pickColor by rememberUpdatedState(onPickColor)
+    val boxes by rememberUpdatedState(textBoxes)
+    val text by rememberUpdatedState(layout)
+    val range by rememberUpdatedState(words)
     val imageBitmap = remember(image) { image.asImageBitmap() }
     val imageSize = remember(image) { Size(image.width.toFloat(), image.height.toFloat()) }
-    var viewSize by remember { mutableStateOf(IntSize.Zero) }
-    val transform = remember(viewSize, imageSize) {
-        FitTransform.of(imageSize, Size(viewSize.width.toFloat(), viewSize.height.toFloat()))
+    val backdrop by produceState<ImageBitmap?>(null, image) {
+        value = withContext(Dispatchers.Default) { blurredBackdrop(image) }
     }
+    val subjectBitmap = remember(subject) { subject?.image?.asImageBitmap() }
+    var viewSize by remember { mutableStateOf(Size.Zero) }
+    var zoom by remember(image) { mutableStateOf(Zoom()) }
+
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(420, easing = EmphasizedDecelerate)) }
+    val base = remember(viewSize, imageSize, enter.value) { previewFit(imageSize, viewSize, enter.value) }
+    val transform = zoom.apply(base)
+    LaunchedEffect(viewSize) { zoom = zoom.clamped(base, imageSize, viewSize) }
+    val current by rememberUpdatedState(transform)
+    val currentBase by rememberUpdatedState(base)
 
     val colors = MaterialTheme.colorScheme
     val glowColors = listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary)
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val strokeWidth = with(density) { 5.dp.toPx() }
     val minSelection = with(density) { 24.dp.toPx() }
     val tapSlop = with(density) { 8.dp.toPx() }
+    val wordSlop = with(density) { 6.dp.toPx() }
+    val handleRadius = with(density) { 7.dp.toPx() }
+    val handleTouch = with(density) { 26.dp.toPx() }
+    val loupeRadius = with(density) { 32.dp.toPx() }
+    val loupeGap = with(density) { 72.dp.toPx() }
     val touchSlop = LocalViewConfiguration.current.touchSlop
+    val textMeasurer = rememberTextMeasurer()
 
-    // Enter motion: the scrim fades in while the glow sweeps once around the edges.
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, tween(durationMillis = 600)) }
     val spin by rememberInfiniteTransition(label = "glow").animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(6_000, easing = LinearEasing), RepeatMode.Restart),
         label = "glow-angle",
     )
+    val lift by rememberInfiniteTransition(label = "lift").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1_400), RepeatMode.Reverse),
+        label = "lift-amount",
+    )
 
-    // The live gesture, in view coordinates.
     val trail = remember { mutableStateListOf<Offset>() }
     var boxStart by remember { mutableStateOf<Offset?>(null) }
     var boxEnd by remember { mutableStateOf<Offset?>(null) }
+    var loupe by remember { mutableStateOf<Offset?>(null) }
 
-    // The settled selection morphs from the gesture bounds to its final rectangle.
     val shown = remember { Animatable(0f) }
     var from by remember { mutableStateOf(Rect.Zero) }
     val target = selection?.let { transform.toView(it.bounds) }
@@ -121,62 +183,135 @@ fun SelectionOverlay(
         }
     }
 
+    val measured = remember(translations, styles, layout) {
+        translations.mapValues { (line, value) ->
+            val box = layout.lines[line]
+            val ink = styles.getOrNull(line)?.ink?.let(::Color) ?: Color.Black
+            val size = box.height * 0.72f / density.density / density.fontScale
+            textMeasurer.measure(value, TextStyle(color = ink, fontSize = size.sp), softWrap = false, maxLines = 1, overflow = TextOverflow.Clip)
+        }
+    }
+
+    fun handles(t: FitTransform): Pair<Offset, Offset>? {
+        if (range.isEmpty()) return null
+        val runs = text.runs(range)
+        val first = t.toView(runs.first())
+        val last = t.toView(runs.last())
+        return Offset(first.left, first.top - handleRadius * 0.7f) to Offset(last.right, last.bottom + handleRadius * 0.7f)
+    }
+
     Box(
         modifier
             .fillMaxSize()
-            .onSizeChanged { viewSize = it }
+            .onSizeChanged { viewSize = Size(it.width.toFloat(), it.height.toFloat()) }
             .semantics { contentDescription = description }
-            .pointerInput(tool, transform, textBoxes) {
+            .pointerInput(tool, image) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val start = down.position
+                    val t = current
+                    var gesture: Gesture = Gesture.Pending
                     var dragging = false
+                    val ends = if (tool == Tool.Text) handles(t) else null
+                    if (ends != null) {
+                        val r = text.runs(range)
+                        when {
+                            near(start, ends.first, handleTouch) ->
+                                gesture = Gesture.Handle(range.last, t.toView(r.first()).centerLeft - start)
+                            near(start, ends.second, handleTouch) ->
+                                gesture = Gesture.Handle(range.first, t.toView(r.last()).centerRight - start)
+                        }
+                    }
+                    if (tool == Tool.Color) loupe = start
                     trail.clear()
                     trail += start
                     while (true) {
                         val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } >= 2) {
+                            gesture = Gesture.Pinch
+                            dragging = false
+                            trail.clear(); boxStart = null; boxEnd = null; loupe = null
+                            zoom = zoom.by(event.calculateZoom(), event.calculateCentroid(), event.calculatePan(), currentBase, imageSize, viewSize)
+                            event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
+                            continue
+                        }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
-                        if (!dragging && (change.position - start).getDistance() > touchSlop) {
+                        if (gesture == Gesture.Pinch) continue
+                        val position = change.position
+                        if (!dragging && (position - start).getDistance() > touchSlop) {
                             dragging = true
-                            if (tool != Tool.Draw) boxStart = start
+                            if (tool == Tool.Box) boxStart = start
+                            if (tool == Tool.Text && gesture == Gesture.Pending) {
+                                text.nearestWord(current.toImage(start))?.let { gesture = Gesture.Sweep(it) }
+                            }
                         }
                         if (dragging) {
-                            if (tool == Tool.Draw) trail += change.position else boxEnd = change.position
+                            when (tool) {
+                                Tool.Draw -> trail += position
+                                Tool.Box -> boxEnd = position
+                                Tool.Color -> loupe = position
+                                Tool.Text -> {
+                                    val (fixed, point) = when (val g = gesture) {
+                                        is Gesture.Sweep -> g.anchor to position
+                                        is Gesture.Handle -> g.fixed to position + g.grip
+                                        else -> null to position
+                                    }
+                                    val moving = text.nearestWord(current.toImage(point))
+                                    if (fixed != null && moving != null) {
+                                        val next = min(fixed, moving)..max(fixed, moving)
+                                        if (next != range) {
+                                            selectWords(next)
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+                            }
                             if (change.positionChange() != Offset.Zero) change.consume()
+                        } else if (tool == Tool.Color) {
+                            loupe = position
                         }
                     }
-                    val gesture = when {
-                        !dragging -> null
-                        tool == Tool.Draw -> boundsOf(trail)
-                        else -> boundsOf(listOfNotNull(boxStart, boxEnd))
-                    }
-                    val imageRect = Rect(Offset.Zero, imageSize)
-                    if (tool == Tool.Text) {
-                        if (gesture == null || SelectionGeometry.isTooSmall(gesture, minSelection)) {
-                            val point = transform.toImage(gesture?.center ?: start)
-                            SelectionGeometry.lineAt(point, textBoxes, tapSlop / transform.scale)?.let(toggleLine)
-                        } else {
-                            val area = Rect(transform.toImage(gesture.topLeft), transform.toImage(gesture.bottomRight))
-                            addLines(SelectionGeometry.linesIn(area, textBoxes))
+                    val end = loupe
+                    loupe = null
+                    if (gesture != Gesture.Pinch) {
+                        val t2 = current
+                        val imageRect = Rect(Offset.Zero, imageSize)
+                        val gestureBounds = when {
+                            !dragging -> null
+                            tool == Tool.Draw -> boundsOf(trail)
+                            else -> boundsOf(listOfNotNull(boxStart, boxEnd))
                         }
-                    } else if (gesture == null || SelectionGeometry.isTooSmall(gesture, minSelection)) {
-                        val point = transform.toImage(gesture?.center ?: start)
-                        // Taps on the letterbox margin around a photo select nothing.
-                        if (imageRect.contains(point)) {
-                            val bounds = SelectionGeometry.tapBounds(point, textBoxes, imageSize, tapSlop / transform.scale)
-                            from = Rect(center = gesture?.center ?: start, radius = 1f)
-                            onSelect(Selection.Tap(point, bounds))
+                        when {
+                            tool == Tool.Color -> {
+                                val point = end?.let(t2::toImage)
+                                if (point != null && imageRect.contains(point)) {
+                                    runCatching { image[point.x.toInt(), point.y.toInt()] }.onSuccess(pickColor)
+                                }
+                            }
+                            tool == Tool.Text -> if (!dragging && gesture == Gesture.Pending) {
+                                val hit = text.wordAt(t2.toImage(start), wordSlop / t2.scale)
+                                selectWords(if (hit == null) IntRange.EMPTY else hit..hit)
+                            }
+                            gestureBounds == null || SelectionGeometry.isTooSmall(gestureBounds, minSelection) -> {
+                                val point = t2.toImage(gestureBounds?.center ?: start)
+                                if (imageRect.contains(point)) {
+                                    val bounds = SelectionGeometry.tapBounds(point, boxes, imageSize, tapSlop / t2.scale)
+                                    from = Rect(center = gestureBounds?.center ?: start, radius = 1f)
+                                    select(Selection.Tap(point, bounds))
+                                }
+                            }
+                            Rect(t2.toImage(gestureBounds.topLeft), t2.toImage(gestureBounds.bottomRight)).overlaps(imageRect) -> {
+                                from = gestureBounds
+                                select(
+                                    if (tool == Tool.Draw) {
+                                        Selection.Lasso(trail.map(t2::toImage))
+                                    } else {
+                                        Selection.Box(Rect(t2.toImage(gestureBounds.topLeft), t2.toImage(gestureBounds.bottomRight)))
+                                    },
+                                )
+                            }
                         }
-                    } else if (Rect(transform.toImage(gesture.topLeft), transform.toImage(gesture.bottomRight)).overlaps(imageRect)) {
-                        from = gesture
-                        onSelect(
-                            if (tool == Tool.Draw) {
-                                Selection.Lasso(trail.map(transform::toImage))
-                            } else {
-                                Selection.Box(Rect(transform.toImage(gesture.topLeft), transform.toImage(gesture.bottomRight)))
-                            },
-                        )
                     }
                     trail.clear()
                     boxStart = null
@@ -185,43 +320,135 @@ fun SelectionOverlay(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawImage(
-                image = imageBitmap,
-                dstOffset = IntOffset(transform.offset.x.toInt(), transform.offset.y.toInt()),
-                dstSize = IntSize((imageSize.width * transform.scale).toInt(), (imageSize.height * transform.scale).toInt()),
-            )
+            val p = enter.value
+            backdrop?.let { blur ->
+                val cover = max(size.width / blur.width, size.height / blur.height)
+                val w = blur.width * cover
+                val h = blur.height * cover
+                drawImage(
+                    blur,
+                    dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                    alpha = p,
+                    filterQuality = FilterQuality.Low,
+                )
+                drawRect(Color.Black.copy(alpha = BACKDROP_TINT * p))
+            }
+
+            val frame = transform.toView(Rect(Offset.Zero, imageSize))
+            val frameRadius = CornerRadius(24.dp.toPx() * p)
+            clipPath(Path().apply { addRoundRect(RoundRect(frame, frameRadius)) }) {
+                drawImage(
+                    image = imageBitmap,
+                    dstOffset = IntOffset(frame.left.roundToInt(), frame.top.roundToInt()),
+                    dstSize = IntSize(frame.width.roundToInt(), frame.height.roundToInt()),
+                    filterQuality = if (transform.scale > 2f) FilterQuality.None else FilterQuality.Low,
+                )
+            }
 
             val cut = target?.let { lerp(from, it, shown.value) }
             val radius = CornerRadius(16.dp.toPx())
-            val scrim = Color.Black.copy(alpha = enter.value * if (cut != null) SCRIM_SELECTED else SCRIM_IDLE)
             if (cut != null) {
                 val hole = Path().apply { addRoundRect(RoundRect(cut, radius)) }
-                clipPath(hole, ClipOp.Difference) { drawRect(scrim) }
-                drawSelectionFrame(cut, radius, glowColors, strokeWidth)
-            } else {
-                drawRect(scrim)
-                drawEdgeGlow(glowColors, spin, enter.value, strokeWidth)
+                clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = SCRIM_SELECTED * shown.value)) }
+                if (subject == null) drawSelectionFrame(cut, radius, glowColors, strokeWidth)
+            } else if (tool != Tool.Text && tool != Tool.Color) {
+                drawFrameGlow(frame, frameRadius, glowColors, spin, p, strokeWidth)
+            }
+
+            if (subject != null && subjectBitmap != null) {
+                val at = transform.toView(Rect(
+                    subject.left.toFloat(), subject.top.toFloat(),
+                    (subject.left + subject.image.width).toFloat(), (subject.top + subject.image.height).toFloat(),
+                ))
+                val grow = 1f + LIFT * lift
+                withTransform({ scale(grow, grow, at.center) }) {
+                    val halo = 8.dp.toPx()
+                    drawImage(
+                        subjectBitmap,
+                        dstOffset = IntOffset((at.left - halo).roundToInt(), (at.top - halo).roundToInt()),
+                        dstSize = IntSize((at.width + 2 * halo).roundToInt(), (at.height + 2 * halo).roundToInt()),
+                        alpha = 0.45f + 0.25f * lift,
+                        colorFilter = ColorFilter.tint(colors.primary),
+                    )
+                    drawImage(
+                        subjectBitmap,
+                        dstOffset = IntOffset(at.left.roundToInt(), at.top.roundToInt()),
+                        dstSize = IntSize(at.width.roundToInt(), at.height.roundToInt()),
+                    )
+                }
             }
 
             if (tool == Tool.Text) {
                 val pad = 2.dp.toPx()
                 val corner = CornerRadius(4.dp.toPx())
-                textBoxes.forEachIndexed { i, box ->
+                val hints = layout.lines.ifEmpty { textBoxes }
+                hints.forEachIndexed { i, box ->
+                    if (i in measured) return@forEachIndexed
                     val r = transform.toView(box).inflate(pad)
-                    val color = if (i in lines) colors.primary.copy(alpha = 0.4f * enter.value) else Color.White.copy(alpha = 0.2f * enter.value)
-                    drawRoundRect(color, r.topLeft, r.size, corner)
+                    val ink = styles.getOrNull(i)?.ink?.let(::Color) ?: Color.White
+                    drawRoundRect(Color.White.copy(alpha = 0.16f * p), r.topLeft, r.size, corner)
+                    drawRoundRect(ink.copy(alpha = 0.35f * p), r.topLeft, r.size, corner, style = Stroke(1.2.dp.toPx()))
+                }
+                measured.forEach { (line, result) ->
+                    val box = layout.lines[line]
+                    val paper = styles.getOrNull(line)?.paper?.let(::Color) ?: Color.White
+                    val r = transform.toView(box).inflate(pad)
+                    drawRoundRect(paper, r.topLeft, r.size, corner)
+                    clipRect(r.left, r.top, r.right, r.bottom) { drawFitted(result, transform.toView(box), transform.scale) }
+                }
+                if (!words.isEmpty()) {
+                    val fill = colors.primary.copy(alpha = 0.4f)
+                    layout.runs(words).forEach { run ->
+                        val r = transform.toView(run).inflate(3.dp.toPx())
+                        drawRoundRect(fill, r.topLeft, r.size, corner)
+                    }
+                    handles(transform)?.let { (a, b) ->
+                        val runs = layout.runs(words)
+                        val first = transform.toView(runs.first())
+                        val last = transform.toView(runs.last())
+                        val stem = 2.dp.toPx()
+                        drawLine(colors.primary, Offset(first.left, first.bottom), a, stem)
+                        drawLine(colors.primary, Offset(last.right, last.top), b, stem)
+                        drawCircle(colors.primary, handleRadius, a)
+                        drawCircle(colors.primary, handleRadius, b)
+                    }
                 }
             }
 
             if (trail.size > 1) drawTrail(trail, glowColors, strokeWidth)
             val a = boxStart
             val b = boxEnd
-            if (a != null && b != null) {
-                drawSelectionFrame(boundsOf(listOf(a, b)), radius, glowColors, strokeWidth)
+            if (a != null && b != null) drawSelectionFrame(boundsOf(listOf(a, b)), radius, glowColors, strokeWidth)
+
+            loupe?.let { at ->
+                val point = transform.toImage(at)
+                if (!Rect(Offset.Zero, imageSize).contains(point)) return@let
+                val picked = Color(image[point.x.toInt(), point.y.toInt()])
+                val above = at.y - loupeGap - loupeRadius >= 0f
+                val center = Offset(at.x, if (above) at.y - loupeGap else at.y + loupeGap)
+                val side = (2 * loupeRadius / (transform.scale * LOUPE_ZOOM)).roundToInt().coerceIn(1, min(image.width, image.height))
+                val sourceX = (point.x.roundToInt() - side / 2).coerceIn(0, image.width - side)
+                val sourceY = (point.y.roundToInt() - side / 2).coerceIn(0, image.height - side)
+                clipPath(Path().apply { addOval(Rect(center, loupeRadius)) }) {
+                    drawImage(
+                        imageBitmap,
+                        srcOffset = IntOffset(sourceX, sourceY),
+                        srcSize = IntSize(side, side),
+                        dstOffset = IntOffset((center.x - loupeRadius).roundToInt(), (center.y - loupeRadius).roundToInt()),
+                        dstSize = IntSize((2 * loupeRadius).roundToInt(), (2 * loupeRadius).roundToInt()),
+                        filterQuality = FilterQuality.None,
+                    )
+                }
+                val contrast = if (picked.luminance() > 0.5f) Color.Black else Color.White
+                drawCircle(picked, loupeRadius + 2.5.dp.toPx(), center, style = Stroke(5.dp.toPx()))
+                drawCircle(contrast, loupeRadius, center, style = Stroke(1.5.dp.toPx()))
+                drawCircle(contrast.copy(alpha = 0.5f), loupeRadius + 5.dp.toPx(), center, style = Stroke(1.dp.toPx()))
+                drawCircle(contrast, 3.dp.toPx(), center, style = Stroke(1.dp.toPx()))
             }
         }
-        val picked = lines.mapNotNull { textBoxes.getOrNull(it)?.let(transform::toView) }
-        if (tool == Tool.Text && picked.isNotEmpty()) {
+        if (tool == Tool.Text && !words.isEmpty()) {
+            val picked = layout.runs(words).map(transform::toView)
             val top = picked.minOf { it.top }
             val bottom = picked.maxOf { it.bottom }
             val center = (picked.minOf { it.left } + picked.maxOf { it.right }) / 2f
@@ -229,28 +456,63 @@ fun SelectionOverlay(
                 Modifier.layout { measurable, constraints ->
                     val bar = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                     val margin = 16.dp.toPx()
-                    val gap = 12.dp.toPx()
+                    val gap = 12.dp.toPx() + handleRadius * 2
                     val x = (center - bar.width / 2f).coerceIn(margin, (constraints.maxWidth - bar.width - margin).coerceAtLeast(margin))
                     val above = top - gap - bar.height
                     val y = if (above >= ACTIONS_TOP_LIMIT.dp.toPx()) above else bottom + gap
                     layout(constraints.maxWidth, constraints.maxHeight) { bar.place(x.roundToInt(), y.roundToInt()) }
                 },
-            ) { lineActions() }
+            ) { wordActions() }
         }
     }
 }
 
 private const val ACTIONS_TOP_LIMIT = 96
 
-private fun DrawScope.drawEdgeGlow(colors: List<Color>, angle: Float, alpha: Float, width: Float) {
-    val brush = rotatingSweep(colors, angle, center)
-    val frame = Rect(width, width, size.width - width, size.height - width)
-    val radius = CornerRadius(32.dp.toPx())
+private fun near(a: Offset, b: Offset, reach: Float) = abs(a.x - b.x) < reach && abs(a.y - b.y) < reach
+
+private fun previewFit(image: Size, view: Size, progress: Float): FitTransform {
+    if (view.width <= 0f || view.height <= 0f) return FitTransform(1f, Offset.Zero)
+    val full = FitTransform.of(image, view)
+    val small = FitTransform.of(image, view * INSET).let {
+        FitTransform(it.scale, it.offset + Offset(view.width, view.height) * ((1f - INSET) / 2f))
+    }
+    return FitTransform(
+        full.scale + (small.scale - full.scale) * progress,
+        full.offset + (small.offset - full.offset) * progress,
+    )
+}
+
+private fun blurredBackdrop(image: Bitmap): ImageBitmap {
+    val w = (image.width / BACKDROP_DOWNSCALE).coerceAtLeast(1)
+    val h = (image.height / BACKDROP_DOWNSCALE).coerceAtLeast(1)
+    val small = image.scale(w, h)
+    val pixels = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+    if (small !== image) small.recycle()
+    return Bitmap.createBitmap(Pixels.blur(pixels, w, h), w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+private fun DrawScope.drawFitted(result: TextLayoutResult, box: Rect, scale: Float) {
+    val width = result.size.width * scale
+    val height = result.size.height * scale
+    val fit = if (width > box.width) box.width / width else 1f
+    val uniform = max(MIN_TEXT_SHRINK, fit)
+    val stretch = max(MIN_TEXT_SCALE_X, fit / uniform)
+    val top = box.top + (box.height - height * uniform) / 2f
+    translate(box.left, top) {
+        withTransform({ scale(scale * uniform * stretch, scale * uniform, Offset.Zero) }) { drawText(result) }
+    }
+}
+
+private const val MIN_TEXT_SHRINK = 0.6f
+private const val MIN_TEXT_SCALE_X = 0.7f
+
+private fun DrawScope.drawFrameGlow(frame: Rect, radius: CornerRadius, colors: List<Color>, angle: Float, alpha: Float, width: Float) {
+    val brush = rotatingSweep(colors, angle, frame.center)
     drawRoundRect(brush, frame.topLeft, frame.size, radius, alpha = alpha * 0.18f, style = Stroke(width * 5f))
     drawRoundRect(brush, frame.topLeft, frame.size, radius, alpha = alpha * 0.85f, style = Stroke(width * 1.6f))
 }
 
-/** A sweep gradient turned by [angle] degrees, so the glow travels around the frame. */
 private fun rotatingSweep(colors: List<Color>, angle: Float, center: Offset) = object : ShaderBrush() {
     override fun createShader(size: Size): Shader =
         SweepGradient(center.x, center.y, colors.map { it.toArgb() }.toIntArray(), null).apply {
@@ -261,7 +523,6 @@ private fun rotatingSweep(colors: List<Color>, angle: Float, center: Offset) = o
 private fun DrawScope.drawTrail(points: List<Offset>, colors: List<Color>, width: Float) {
     val path = Path().apply {
         moveTo(points.first().x, points.first().y)
-        // Quadratic segments through midpoints smooth out touch jitter.
         for (i in 1 until points.size) {
             val p = points[i - 1]
             val q = points[i]

@@ -21,19 +21,53 @@ class OcrMathTest {
     @Test(expected = IllegalArgumentException::class)
     fun missingDictionaryFails() { parseDictionary("name: rec") }
 
+    private val ctcDictionary = listOf("", "A", "B", " ")
+
+    private fun winnerProbs(winners: List<Int>) = FloatArray(winners.size * ctcDictionary.size) { .01f }.also { data ->
+        winners.forEachIndexed { t, c -> data[t * ctcDictionary.size + c] = .9f }
+    }
+
     @Test fun ctcCollapsesRepeatsButBlankSeparatesThem() {
-        val dictionary = listOf("", "A", "B", " ")
         val winners = listOf(0, 1, 1, 0, 1, 2, 3, 3)
-        val data = FloatArray(winners.size * dictionary.size) { .01f }
-        winners.forEachIndexed { t, c -> data[t * dictionary.size + c] = .9f }
-        val decoded = decodeCtc(data, winners.size, dictionary)
-        assertEquals("AAB ", decoded.first)
-        assertEquals(.9f, decoded.second, .00001f)
-        assertEquals("" to 0f, decodeCtc(floatArrayOf(1f, 0f, 0f, 0f), 1, dictionary))
+        val decoded = decodeCtc(winnerProbs(winners), winners.size, ctcDictionary)
+        assertEquals("AAB ", decoded.text)
+        assertEquals(.9f, decoded.confidence, .00001f)
+        val empty = decodeCtc(floatArrayOf(1f, 0f, 0f, 0f), 1, ctcDictionary)
+        assertEquals("", empty.text)
+        assertEquals(0f, empty.confidence, 0f)
+        assertEquals(emptyList<CtcWord>(), empty.words)
+    }
+
+    @Test fun ctcSplitsWordsOnSpacesWithTimesteps() {
+        val winners = listOf(1, 2, 0, 3, 3, 1, 0, 1, 3, 2)
+        val decoded = decodeCtc(winnerProbs(winners), winners.size, ctcDictionary)
+        assertEquals("AB AA B", decoded.text)
+        assertEquals(.9f, decoded.confidence, .00001f)
+        assertEquals(listOf(CtcWord("AB", 0, 1), CtcWord("AA", 5, 7), CtcWord("B", 9, 9)), decoded.words)
+    }
+
+    @Test fun ctcConsecutiveSpacesMakeNoEmptyWords() {
+        val winners = listOf(1, 3, 0, 3, 2)
+        val decoded = decodeCtc(winnerProbs(winners), winners.size, ctcDictionary)
+        assertEquals("A  B", decoded.text)
+        assertEquals(listOf(CtcWord("A", 0, 0), CtcWord("B", 4, 4)), decoded.words)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun ctcRejectsWrongClassCount() { decodeCtc(FloatArray(3), 1, listOf("", "a")) }
+
+    @Test fun wordBoxesMapTimestepsToLinePixelsAndClamp() {
+        val line = Box(100f, 10f, 200f, 30f)
+        val words = listOf(CtcWord("a", 0, 1), CtcWord("b", 5, 9), CtcWord("c", 12, 12))
+        assertEquals(listOf(Box(100f, 10f, 132f, 30f), Box(180f, 10f, 200f, 30f)),
+            wordBoxes(words, steps = 10, paddedWidth = 320, resizedWidth = 200, line = line))
+    }
+
+    @Test fun wordBoxesScaleByPaddingAndResize() {
+        val line = Box(0f, 0f, 50f, 20f)
+        assertEquals(listOf(Box(0f, 0f, 25f, 20f)),
+            wordBoxes(listOf(CtcWord("x", 0, 4)), steps = 20, paddedWidth = 160, resizedWidth = 80, line = line))
+    }
 
     @Test fun resizeMatchesHalfEvenAndLimits() {
         assertEquals(Size(1088, 2400), detectionSize(1080, 2400))

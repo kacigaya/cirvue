@@ -23,7 +23,11 @@
 - Hold the power button to open Cirvue over any app. Cirvue becomes your digital assistant.
 - Select what you want to search: draw a circle, drag a box, or tap a line of text.
 - Search from a photo: use the camera or pick an image from your gallery.
-- Copy text from the screen: pick the Text tool, tap or drag over lines, then Copy or Search. Copied text stays on your phone.
+- Copy text from the screen: pick the Text tool, tap a word or drag over text, and move the handles. Then Copy or Search. Copied text stays on your phone.
+- Translate selected text in place on the device with Gemma 4 E2B (Full pack). Cirvue translates into your app language.
+- Pick a color: the Color tool shows a magnifier and gives the HEX, RGB, and HSL values to copy.
+- Tap an object to select it. A small on-device model (U²-Net) finds the object under your finger and lifts it.
+- Pinch to zoom and pan the screenshot with two fingers.
 - Text recognition on the device with PP-OCRv6 (50 languages).
 - Object recognition on the device when the selection has little text. Gemma 4 E2B names products, brands, places, and plants. SmolVLM2 is the small option.
 - A result panel shows what Cirvue recognized. It says "Could be" when no text in the image confirms the name.
@@ -46,7 +50,7 @@ Download the APK from the [newest release](https://github.com/kacigaya/cirvue/re
 
 <h2 id="models"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-models.svg"><img src="assets/readme/light/h-models.svg" alt="Models"></picture></h2>
 
-Cirvue does not include models in the APK. Download them from the home screen. Each file comes from a pinned revision, and Cirvue checks its SHA-256 before use.
+The APK includes only the 2.3 MB U²-Net (small) model that finds objects for a tap ([U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache-2.0; fp16 conversion from TextGrab). Download the other models from the home screen. Each file comes from a pinned revision, and Cirvue checks its SHA-256 before use.
 
 | Pack | Model | Size | License |
 |---|---|---|---|
@@ -107,9 +111,12 @@ The debug APK is in `app/build/outputs/apk/debug/`.
 
 - 64-bit ARM only.
 - Strongly rotated text reads less well.
-- Tap selects the text line under your finger. Without text, it selects a square around the tap point.
+- Tap selects the text line under your finger. Without text, it selects the object under your finger, or a square around the tap point when it finds no object.
+- Translation needs the Full visual pack and takes some seconds for each group of paragraphs. The model can make mistakes.
 - A recognized name can be wrong. Check it before you buy.
 - Cirvue cannot find similar products or copies of an image by itself. Use "Search by image" for that.
 - Cirvue reads the digits of a product code, not the bars. It reads no QR codes.
+
+Word selection, translation layout, the color picker, the object cutout, and the capture preview are adapted from [TextGrab](https://github.com/AhmetCanArslan/TextGrab) (MIT License, see `third_party/TextGrab-LICENSE`).
 
 The README images use the [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) typeface, under the SIL Open Font License 1.1.

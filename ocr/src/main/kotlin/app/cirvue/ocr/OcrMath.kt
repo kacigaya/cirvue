@@ -106,25 +106,54 @@ private fun decodeYamlQuoted(s: String): String {
     return result.toString()
 }
 
-internal fun decodeCtc(values: FloatArray, steps: Int, dictionary: List<String>): Pair<String, Float> {
+internal data class CtcWord(val text: String, val first: Int, val last: Int)
+internal data class CtcText(val text: String, val confidence: Float, val words: List<CtcWord>)
+
+internal fun decodeCtc(values: FloatArray, steps: Int, dictionary: List<String>): CtcText {
     val classes = dictionary.size
     require(steps >= 0 && values.size.toLong() == steps.toLong() * classes)
     val text = StringBuilder()
+    val words = mutableListOf<CtcWord>()
+    val word = StringBuilder()
+    var first = 0
+    var last = 0
     var previous = -1
     var sum = 0.0
     var count = 0
+    fun flush() {
+        if (word.isEmpty()) return
+        words.add(CtcWord(word.toString(), first, last))
+        word.clear()
+    }
     for (t in 0 until steps) {
         val offset = t * classes
         var best = 0
         for (c in 1 until classes) if (values[offset + c] > values[offset + best]) best = c
         if (best != 0 && best != previous) {
-            text.append(dictionary[best])
+            val entry = dictionary[best]
+            text.append(entry)
             sum += values[offset + best]
             count++
+            if (entry.isBlank()) flush() else {
+                if (word.isEmpty()) first = t
+                word.append(entry)
+                last = t
+            }
         }
         previous = best
     }
-    return text.toString() to if (count == 0) 0f else (sum / count).toFloat()
+    flush()
+    return CtcText(text.toString(), if (count == 0) 0f else (sum / count).toFloat(), words)
+}
+
+internal fun wordBoxes(words: List<CtcWord>, steps: Int, paddedWidth: Int, resizedWidth: Int, line: Box): List<Box> {
+    require(steps > 0 && paddedWidth > 0 && resizedWidth > 0)
+    val k = paddedWidth.toFloat() / steps * (line.right - line.left) / resizedWidth
+    return words.mapNotNull { word ->
+        val left = (line.left + word.first * k).coerceIn(line.left, line.right)
+        val right = (line.left + (word.last + 1) * k).coerceIn(line.left, line.right)
+        if (right > left) Box(left, line.top, right, line.bottom) else null
+    }
 }
 
 internal fun unclip(box: Box, ratio: Float): Box {
