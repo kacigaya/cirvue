@@ -9,18 +9,34 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import app.cirvue.camera.decodePhoto
+import app.cirvue.capture.CaptureHolder
+import app.cirvue.capture.Source
 import app.cirvue.models.ModelPack
 import app.cirvue.ui.HomeScreen
 import app.cirvue.ui.theme.CirvueTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as CirvueApp
     private var isAssistant by mutableStateOf(false)
+
+    private val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            runCatching { withContext(Dispatchers.IO) { decodePhoto(this@MainActivity, uri) } }.onSuccess {
+                CaptureHolder.put(it, Source.Photo)
+                startActivity(Intent(this@MainActivity, SearchActivity::class.java).setAction(SearchActivity.ACTION_SCREEN))
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -36,6 +52,9 @@ class MainActivity : ComponentActivity() {
                     onAssistantSettings = ::openAssistantSettings,
                     onCamera = {
                         startActivity(Intent(this, SearchActivity::class.java).setAction(SearchActivity.ACTION_CAMERA))
+                    },
+                    onChooseImage = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     onDownload = { lifecycleScope.launch { app.models.download(it) } },
                     onRemove = { lifecycleScope.launch { app.models.remove(it) } },
