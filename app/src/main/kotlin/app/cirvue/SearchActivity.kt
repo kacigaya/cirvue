@@ -1,8 +1,10 @@
 package app.cirvue
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -49,6 +51,7 @@ class SearchActivity : ComponentActivity() {
             autoSearch = { !app.settings.reviewQuery.value },
             search = ::openResults,
             share = ::shareImage,
+            copy = ::copyText,
         )
         // After process death the in-memory image is gone; there is nothing to restore.
         if (savedInstanceState != null || !route(intent)) {
@@ -137,6 +140,11 @@ class SearchActivity : ComponentActivity() {
                 .putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false)
             startActivity(chooser)
         }
+    }
+
+    private fun copyText(text: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroy() {

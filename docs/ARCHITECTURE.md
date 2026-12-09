@@ -128,28 +128,31 @@ On six test photos, Gemma 4 E2B named a game console, a plant species, and a lan
 
 ## UI
 
-Material 3 Expressive with dynamic color, edge-to-edge, `MotionScheme.expressive()`.
+Material 3 Expressive with dynamic color, edge-to-edge, `MotionScheme.expressive()`. Text uses the Allo typeface (SIL Open Font License), in four static weights from `res/font`. Icons are rounded 2 dp strokes, drawn as vector drawables.
 
-**Home (`MainActivity`)**: large top app bar "Cirvue".
-1. Assistant card. It shows the state of the assistant role. When Cirvue is not the assistant, a filled button opens the default-apps settings.
-2. A large filled button "Search with camera".
-3. Models section. One list item per pack ("Text recognition", "Visual recognition · Lite", "Visual recognition · Full"), with size, state, and a trailing download, cancel, or delete action. Progress shows as a linear indicator. On a phone with too little memory, the Full item shows a message in place of the download button.
-4. Settings section. A switch "Review query before searching".
-5. A short privacy line at the bottom.
+**Home (`MainActivity`)**: large top app bar "Cirvue" with the subtitle "Search anything on your screen". Lists use segmented list items.
+1. A medium filled button "Search with camera" and a tonal button "Choose image". Choose image opens the system photo picker and shows the photo in the search overlay.
+2. Setup section, while a required step is open. It shows "N of 2 done" and one row per step: the assistant role (opens the default-apps settings), text recognition (download button and progress), and "Add a vision pack" (scrolls to the models). The vision row is gone when a vision pack is installed.
+3. When Cirvue is the assistant and text recognition is installed, a "Ready to search" card replaces the setup section.
+4. Models section. One row per pack ("Text recognition", "Visual recognition · Lite", "Visual recognition · Full"), with size, state, and a trailing download, cancel, or delete action. Progress shows as a wavy linear indicator. On a phone with too little memory, the Full row shows a message in place of the download button.
+5. Settings section. A switch "Review query before searching", and a tip about the Camera search shortcut.
+6. A short privacy line at the bottom.
 
 **Search overlay (`SearchActivity`)**: the image fills the screen, edge to edge.
 1. On enter, a scrim fades in and a soft gradient glow sweeps the screen edges.
-2. A hint pill at the top: "Circle, box, or tap what you want to search".
-3. A floating toolbar at the bottom: a connected toggle (Draw / Box), a camera button, and a close button.
+2. A hint pill at the top: "Circle, box, or tap what you want to search", or "Tap or drag over text to select it" for the Text tool.
+3. A floating toolbar at the bottom: three tool toggles (Draw, Box, Text; the active one is wider), a camera button, and a close button.
 4. Drawing leaves a glowing stroke. On release, the selection animates to a rounded rectangle and the area outside it dims more.
-5. A bottom panel slides up. It shows a loading indicator while recognition runs. Then it shows, from top to bottom:
-   1. What Cirvue recognized: the type as a title and the name below it, or "Product code". A text selection has no title.
+5. Text tool: every detected text line gets a light highlight. A tap toggles one line, and a drag adds every line it touches. A small floating toolbar above the selected lines has Copy, All, and Search. Copy and Search read only the selected lines with OCR. Copy puts the text on the clipboard and sends nothing.
+6. A bottom panel slides up. It shows a loading indicator while recognition runs. Then it shows, from top to bottom:
+   1. What Cirvue recognized: the type as a title and the name below it, or "Product code". A query from text alone has the title "Text" and a Copy button.
    2. A notice with a shield icon when the user must check the query.
    3. A search field with the query, and a filled Search button.
-   4. Assist chips with icons: Images, Shopping, and Search by image. They wrap to a second line on a narrow screen. Images and Shopping need a query. Search by image shows when a crop exists.
-   5. Up to three suggestion chips in a row that scrolls.
-6. If review is off and the query does not need a check, the search opens when the query is ready. The panel stays, so the user can edit and search again when they come back.
-7. Errors (no screenshot, no models, recognition failed) show in the same panel with one clear action.
+   4. Connected toggles for the place to search: Web, Images, or Shopping. Search, the keyboard action, and suggestions use the selected place.
+   5. An assist chip "Search by image" when a crop exists.
+   6. Up to three suggestion chips in a row that scrolls.
+7. If review is off and the query does not need a check, the search opens when the query is ready. The panel stays, so the user can edit and search again when they come back.
+8. Errors (no screenshot, no models, recognition failed) show in the same panel with one clear action.
 
 **Camera (`CameraScreen`)**: full-screen viewfinder, a close button at the top start, and a bottom row with the photo picker, the shutter, and an empty slot for balance. If no camera exists, the screen shows a message and the photo picker.
 
