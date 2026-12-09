@@ -11,7 +11,7 @@ Cirvue turns a selected part of the screen, or of a photo, into a short text que
                                                    ▼
                                     CaptureHolder (in memory, one image)
                                                    ▼
-                     SearchActivity: SelectionOverlay  (lasso, box, or tap)
+                     SearchActivity: SelectionOverlay  (lasso, box, tap, words, or color)
                                                    ▼  crop
                      Recognizer: TextRecognizer (:ocr)  +  VisionModel (:vlm)
                                                    ▼
@@ -48,8 +48,9 @@ Cirvue turns a selected part of the screen, or of a photo, into a short text que
 | `assist` | `CirvueInteractionService`, `CirvueSessionService`, `CirvueSession`, `RecognitionStub`. The session takes the screenshot, puts it in `CaptureHolder`, starts `SearchActivity`, and hides itself. |
 | `capture` | `CaptureHolder`: one in-memory bitmap handed from the session or camera to `SearchActivity`. Cleared when the activity finishes. |
 | `camera` | `CameraScreen`: `CameraXViewfinder`, shutter, photo picker. |
-| `select` | `SelectionOverlay` and pure geometry (`Selection`): lasso path, box, tap target, crop rectangle. |
-| `recognize` | `Recognizer`: runs OCR and the best installed VLM on the crop, then `QueryBuilder`. |
+| `select` | `SelectionOverlay` and pure geometry (`Selection`, `Zoom`): lasso path, box, tap target, crop rectangle, pinch zoom. `TextLayout`: words in reading order, hit tests, and selected text. `Pixels`: color formats, text and background colors of a line, backdrop blur. `SubjectCutter`: U²-Net (small) object masks on ONNX Runtime. |
+| `translate` | `Translation` (pure, unit-tested): paragraphs from lines, the Gemma prompt, the numbered answer parser, and the split of a translation over the line boxes. |
+| `recognize` | `Recognizer`: runs OCR and the best installed VLM on the crop, then `QueryBuilder`. Also reads every text line of the screen, translates with the Full pack, and cuts out objects. |
 | `search` | `QueryBuilder` and `Gtin` (pure, unit-tested), `DuckDuckGo` URL for the Web, Images, and Shopping tabs, Custom Tabs launch. |
 | `share` | `SharedCrop` and `CropProvider`: hold the one shared image in memory and serve it to the app the user picked. |
 | `models` | `ModelCatalog` (pinned URLs and SHA-256, three packs), `ModelStore` (`DownloadManager`, verification, delete). |
@@ -58,7 +59,7 @@ Cirvue turns a selected part of the screen, or of a photo, into a short text que
 
 ### `:ocr`
 
-`TextRecognizer.open(det, rec, recConfig)`, `detect(bitmap)`, `recognize(bitmap)`. DB detection, axis-aligned boxes after unclip, CTC decoding with the dictionary from `inference.yml`.
+`TextRecognizer.open(det, rec, recConfig)`, `detect(bitmap)`, `read(bitmap, boxes)`, `recognize(bitmap)`. DB detection, axis-aligned boxes after unclip, CTC decoding with the dictionary from `inference.yml`. Word boxes come from the CTC time steps: a space ends a word, and each word spans the time steps of its first and last character.
 
 ### `:vlm`
 
@@ -86,6 +87,14 @@ Cirvue turns a selected part of the screen, or of a photo, into a short text que
 7. `Gtin` looks for a product code in the OCR lines: 12 or 13 digits with a correct check digit. OCR reads the long guard bars of a barcode as quotes or bars, so those can stand between the digits. If the code is at least half of the text, the code is the query. If not, it is the first suggestion.
 8. If no model is installed, the user types the query.
 
+## Text, translation, and objects
+
+1. When the screen opens, `Recognizer` detects text lines on a 1440 px copy, then reads each line at full size. `TextLayout` puts the words in reading order: rows of lines that overlap by half a line height, then left to right.
+2. A tap selects the word under the finger. A drag selects from the word nearest to the start to the word nearest to the finger. The nearest line weights vertical distance 16 times, so the selection stays on the line under the finger. Each end has a handle. A handle that passes the other end becomes the other end.
+3. Copy and Search use the words that OCR read when the screen opened. They do not read the image again.
+4. Translate uses the Full pack only. `Translation.paragraphs` joins lines into paragraphs by their geometry, and skips lines without letters. Gemma gets the screenshot and up to 8 numbered paragraphs at a time, and answers one numbered line each. Each answer is split over the line boxes of its paragraph by width. The target is the app language. Each line is drawn over its own background color, in its own text color, and shrinks to fit its box.
+5. A tap off text runs U²-Net (small) on a square of 60% of the short side around the tap. If an object covers the tap point, its bounds become the selection. For a lasso or a box, the largest object in the crop is lifted. The model is in the APK (2.3 MB, fp16).
+
 ## Review
 
 The setting "Review query before searching" is off by default, so a query opens DuckDuckGo immediately. `QueryBuilder` sets `Query.review` to stop this for a query that can hold private details:
@@ -101,6 +110,7 @@ The panel then shows the query and a notice. Nothing leaves the device until the
 - The app has `INTERNET` only for model downloads through `DownloadManager`. Search opens in the user's browser through Custom Tabs. That browser sees the query too.
 - Downloads come from pinned Hugging Face revisions and are checked with SHA-256 before use.
 - Images live in memory only. Nothing is written to disk or logged.
+- Translation runs on the device. The text and the screenshot go only to the local Gemma model.
 - Cirvue uploads no image. "Search by image" opens the Android share sheet with the selected crop, and the user picks the app that gets it. That app then follows its own privacy policy.
 - The shared crop is a JPEG in memory. `CropProvider` is not exported and serves it through a pipe. Each share has a new random URI, and the read grant covers only that URI. Cirvue drops the crop when the search screen closes or a new search starts.
 
@@ -138,12 +148,15 @@ Material 3 Expressive with dynamic color, edge-to-edge, `MotionScheme.expressive
 5. Settings section. A switch "Review query before searching", and a tip about the Camera search shortcut.
 6. A short privacy line at the bottom.
 
-**Search overlay (`SearchActivity`)**: the image fills the screen, edge to edge.
-1. On enter, a scrim fades in and a soft gradient glow sweeps the screen edges.
-2. A hint pill at the top: "Circle, box, or tap what you want to search", or "Tap or drag over text to select it" for the Text tool.
-3. A floating toolbar at the bottom: three tool toggles (Draw, Box, Text; the active one is wider), a camera button, and a close button.
-4. Drawing leaves a glowing stroke. On release, the selection animates to a rounded rectangle and the area outside it dims more.
-5. Text tool: every detected text line gets a light highlight. A tap toggles one line, and a drag adds every line it touches. A small floating toolbar above the selected lines has Copy, All, and Search. Copy and Search read only the selected lines with OCR. Copy puts the text on the clipboard and sends nothing.
+**Search overlay (`SearchActivity`)**: adapted from TextGrab.
+1. On enter, the image shrinks in 420 ms from full screen to 87% of the screen, with 24 dp corners, over a blurred and darkened copy of itself. A soft gradient glow runs around the image edges for the Draw and Box tools.
+2. Two fingers pinch to zoom (up to 12 times) and pan. The image always covers the screen, or stays centered on an axis where it is smaller.
+3. A hint pill at the top: "Circle, box, or tap what you want to search", "Tap a word, or drag over text to select it" for the Text tool, "Reading text…" while OCR runs, or "Touch and drag to pick a color".
+4. A floating toolbar at the bottom: four tool toggles (Draw, Box, Text, Color; the active one is wider), a camera button, and a close button.
+5. Drawing leaves a glowing stroke. On release, the selection animates to a rounded rectangle and the area outside it dims. A found object is lifted: it pulses in size by 2.5% over a tinted halo.
+6. Text tool: every text line has a light highlight and an outline in its text color. Selected words get a primary fill per line, and 7 dp handles at the start and the end (26 dp touch area). A small floating toolbar above the selection has Copy, All, Translate (with the Full pack), and Search. Copy puts the text on the clipboard and sends nothing.
+7. Translated lines cover the original text. The pill at the top then reads "Translated · Tap to show original".
+8. Color tool: a 32 dp magnifier at 4 times zoom follows the finger, 72 dp above it, or below it near the top. On release, the panel shows the color and three chips (HEX, RGB, HSL). A tap copies the value.
 6. A bottom panel slides up. It shows a loading indicator while recognition runs. Then it shows, from top to bottom:
    1. What Cirvue recognized: the type as a title and the name below it, or "Product code". A query from text alone has the title "Text" and a Copy button.
    2. A notice with a shield icon when the user must check the query.
@@ -160,7 +173,10 @@ Material 3 Expressive with dynamic color, edge-to-edge, `MotionScheme.expressive
 
 - 64-bit ARM only.
 - Text boxes are axis-aligned. Strongly rotated text reads less well.
-- Tap selects the text line under the finger. If there is none, it selects a square around the tap point. There is no object segmentation model.
+- Tap selects the text line under the finger. If there is none, it selects the object under the finger, or a square around the tap point. U²-Net (small) works at 320 x 320 px, so small objects on a full screen can be missed.
+- Word boxes come from CTC time steps, not from character boxes. They can be a few pixels off. Chinese and Japanese text without spaces is one word per run.
+- Translation needs the Full pack and reads at most 8 paragraphs per model call. Gemma can drop or change content; a missing answer leaves the original line.
+- Pinch zoom has no double tap, because a tap selects.
 - Android requires a speech recognizer with every assistant. While Cirvue is the assistant, apps that use the system speech recognizer get an error.
 - Android sends the assist data of the current app with each screenshot. Cirvue cannot turn this off, but it never reads the data.
 - If no browser supports Custom Tabs, results open in the default browser.
