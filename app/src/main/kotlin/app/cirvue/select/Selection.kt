@@ -65,6 +65,33 @@ object SelectionGeometry {
 
     /** True if the gesture is too small to be a deliberate selection. */
     fun isTooSmall(bounds: Rect, minSide: Float): Boolean = max(bounds.width, bounds.height) < minSide
+
+    fun lineAt(point: Offset, textBoxes: List<Rect>, slop: Float): Int? =
+        textBoxes.indices
+            .filter { textBoxes[it].inflate(slop).contains(point) }
+            .minByOrNull { textBoxes[it].width * textBoxes[it].height }
+
+    fun linesIn(area: Rect, textBoxes: List<Rect>): Set<Int> =
+        textBoxes.indices.filter { textBoxes[it].overlaps(area) }.toSet()
+
+    fun readingOrder(textBoxes: List<Rect>, picked: Set<Int>): List<Rect> {
+        val rows = mutableListOf<MutableList<Rect>>()
+        for (box in picked.mapNotNull(textBoxes::getOrNull).sortedBy { it.top }) {
+            val row = rows.lastOrNull()
+            val first = row?.first()
+            if (row != null && first != null && min(first.bottom, box.bottom) - max(first.top, box.top) > min(first.height, box.height) / 2f) {
+                row += box
+            } else {
+                rows += mutableListOf(box)
+            }
+        }
+        return rows.flatMap { row -> row.sortedBy { it.left } }
+    }
+
+    fun lineCrop(box: Rect, image: Size): Rect =
+        box.inflate(box.height * LINE_PAD).intersect(Rect(Offset.Zero, image))
+
+    private const val LINE_PAD = 0.15f
 }
 
 internal fun boundsOf(points: List<Offset>): Rect {

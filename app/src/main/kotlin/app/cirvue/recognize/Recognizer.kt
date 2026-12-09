@@ -60,6 +60,12 @@ class Recognizer(private val models: ModelStore, private val threads: Int = defa
         QueryBuilder.build(texts, coverage, description)
     }
 
+    suspend fun readText(crop: Bitmap): String = withContext(native) {
+        textRecognizer()?.recognize(crop).orEmpty()
+            .filter { it.confidence >= MIN_CONFIDENCE }
+            .joinToString(" ") { it.text }
+    }
+
     private suspend fun describe(crop: Bitmap, texts: List<String>): String? = coroutineScope {
         // One task looks up and runs the model, so release() cannot close it in between.
         val running = AtomicReference<VisionModel?>()

@@ -3,7 +3,7 @@ package app.cirvue.capture
 import android.graphics.Bitmap
 
 /** Where an image to search comes from. */
-enum class Source { Screen, Camera }
+enum class Source { Screen, Camera, Photo }
 
 /**
  * Hands one image from the assistant session or the camera to `SearchActivity` inside the

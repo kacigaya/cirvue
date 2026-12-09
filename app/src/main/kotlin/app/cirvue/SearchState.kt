@@ -19,7 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tool { Draw, Box }
+enum class Tool { Draw, Box, Text }
 
 sealed interface Stage {
     data object Camera : Stage
@@ -47,16 +47,21 @@ class SearchState(
     private val autoSearch: () -> Boolean,
     private val search: (String, Vertical) -> Unit,
     private val share: (Bitmap) -> Unit,
+    private val copy: (String) -> Unit,
 ) {
     var stage: Stage by mutableStateOf(Stage.Camera)
         private set
     var tool by mutableStateOf(Tool.Draw)
+        private set
     var selection: Selection? by mutableStateOf(null)
         private set
     var panel: Panel by mutableStateOf(Panel.Hidden)
         private set
     var query by mutableStateOf("")
+    var vertical by mutableStateOf(Vertical.Web)
     var textBoxes: List<Rect> by mutableStateOf(emptyList())
+        private set
+    var lines: Set<Int> by mutableStateOf(emptySet())
         private set
 
     /** The selected part of the image. The user can share it with another app. */
@@ -73,7 +78,9 @@ class SearchState(
         cropped = null
         panel = Panel.Hidden
         query = ""
+        vertical = Vertical.Web
         textBoxes = emptyList()
+        lines = emptySet()
         if (stage is Stage.Select) {
             boxesJob = scope.launch {
                 runCatching { recognizer.textBoxes(stage.image) }.onSuccess { boxes ->
@@ -84,9 +91,83 @@ class SearchState(
         }
     }
 
+    fun pickTool(tool: Tool) {
+        this.tool = tool
+        changeLines(emptySet())
+    }
+
+    fun toggleLine(index: Int) = changeLines(if (index in lines) lines - index else lines + index)
+
+    fun addLines(indices: Set<Int>) = changeLines(lines + indices)
+
+    fun selectAllLines() = changeLines(textBoxes.indices.toSet())
+
+    private fun changeLines(lines: Set<Int>) {
+        job?.cancel()
+        this.lines = lines
+        selection = null
+        cropped = null
+        panel = Panel.Hidden
+    }
+
+    fun copyLines() {
+        val stage = stage as? Stage.Select ?: return
+        val boxes = SelectionGeometry.readingOrder(textBoxes, lines)
+        job?.cancel()
+        job = scope.launch {
+            val text = runCatching { readLines(stage.image, boxes, "\n") }.getOrDefault("")
+            if (text.isNotBlank()) copy(text)
+        }
+    }
+
+    fun searchLines() {
+        val stage = stage as? Stage.Select ?: return
+        val boxes = SelectionGeometry.readingOrder(textBoxes, lines)
+        if (boxes.isEmpty()) return
+        job?.cancel()
+        panel = Panel.Working
+        job = scope.launch {
+            try {
+                val text = readLines(stage.image, boxes, " ")
+                val union = boxes.reduce { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+                cropped = withContext(Dispatchers.Default) { crop(stage.image, union) }
+                query = text
+                panel = if (text.isBlank()) {
+                    Panel.NothingFound
+                } else {
+                    if (autoSearch()) search(text, vertical)
+                    Panel.Ready(Query(text))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                panel = Panel.Failed
+            }
+        }
+    }
+
+    private suspend fun readLines(image: Bitmap, boxes: List<Rect>, separator: String): String {
+        val size = Size(image.width.toFloat(), image.height.toFloat())
+        return boxes.mapNotNull { box ->
+            val r = SelectionGeometry.lineCrop(box, size)
+            if (r.width < 1f || r.height < 1f) return@mapNotNull null
+            val x = r.left.toInt()
+            val y = r.top.toInt()
+            val line = withContext(Dispatchers.Default) {
+                Bitmap.createBitmap(image, x, y, r.width.toInt().coerceIn(1, image.width - x), r.height.toInt().coerceIn(1, image.height - y))
+            }
+            recognizer.readText(line).takeIf { it.isNotBlank() }
+        }.joinToString(separator)
+    }
+
+    fun copyQuery() {
+        query.trim().takeIf { it.isNotEmpty() }?.let(copy)
+    }
+
     fun select(selection: Selection) {
         val stage = stage as? Stage.Select ?: return
         this.selection = selection
+        lines = emptySet()
         job?.cancel()
         cropped = null
         val canRecognize = recognizer.hasText || recognizer.hasVision
@@ -101,7 +182,7 @@ class SearchState(
                 panel = if (result == null || result.text.isBlank()) {
                     Panel.NothingFound
                 } else {
-                    if (autoSearch() && !result.review) search(result.text, Vertical.Web)
+                    if (autoSearch() && !result.review) search(result.text, vertical)
                     Panel.Ready(result)
                 }
             } catch (e: CancellationException) {
@@ -112,14 +193,14 @@ class SearchState(
         }
     }
 
-    fun submit(vertical: Vertical = Vertical.Web) {
+    fun submit() {
         val text = query.trim()
         if (text.isNotEmpty()) search(text, vertical)
     }
 
     fun pickSuggestion(text: String) {
         query = text
-        search(text, Vertical.Web)
+        search(text, vertical)
     }
 
     fun shareImage() {

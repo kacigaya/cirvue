@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Cirvue</string>
     <string name="shortcut_camera">Camera search</string>
 
@@ -7,9 +7,20 @@
     <string name="assistant_ready_title">Cirvue is your assistant</string>
     <string name="assistant_ready_body">Hold the power button or the home handle to search your screen.</string>
     <string name="assistant_setup_title">Set Cirvue as your assistant</string>
-    <string name="assistant_setup_body">Then hold the power button or the home handle to search anything on your screen. Choose Cirvue under Digital assistant app.</string>
-    <string name="assistant_open_settings">Open settings</string>
+    <string name="assistant_setup_detail">Choose Cirvue under Digital assistant app</string>
+    <string name="assistant_ready_detail">Hold the power button or the home handle</string>
+    <string name="home_subtitle">Search anything on your screen</string>
     <string name="search_with_camera">Search with camera</string>
+    <string name="choose_image">Choose image</string>
+    <string name="section_setup">Setup</string>
+    <string name="setup_progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <string name="setup_text_title">Download text recognition</string>
+    <string name="setup_text_ready">Text recognition is ready</string>
+    <string name="setup_text_detail">Needed to read text · %1$s</string>
+    <string name="setup_vision_title">Add a vision pack</string>
+    <string name="setup_vision_detail">Optional · names objects and products</string>
+    <string name="ready_title">Ready to search</string>
+    <string name="tip_camera_shortcut">Tip: long-press the Cirvue icon and pick Camera search.</string>
     <string name="section_models">On-device models</string>
     <string name="section_settings">Settings</string>
     <string name="model_text">Text recognition</string>
@@ -38,6 +49,15 @@
     <string name="hint_select">Circle, box, or tap what you want to search</string>
     <string name="tool_draw">Draw</string>
     <string name="tool_box">Box</string>
+    <string name="tool_text">Text</string>
+    <string name="hint_text">Tap or drag over text to select it</string>
+    <string name="selected_text_actions">Selected text</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_select_all">All</string>
+    <string name="copied">Copied</string>
+    <string name="found_text">Text</string>
+    <string name="search_in">Search in</string>
+    <string name="place_web">Web</string>
     <string name="action_camera">Camera</string>
     <string name="action_close">Close</string>
     <string name="action_search">Search</string>

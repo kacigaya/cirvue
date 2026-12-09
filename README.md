@@ -23,6 +23,7 @@
 - Hold the power button to open Cirvue over any app. Cirvue becomes your digital assistant.
 - Select what you want to search: draw a circle, drag a box, or tap a line of text.
 - Search from a photo: use the camera or pick an image from your gallery.
+- Copy text from the screen: pick the Text tool, tap or drag over lines, then Copy or Search. Copied text stays on your phone.
 - Text recognition on the device with PP-OCRv6 (50 languages).
 - Object recognition on the device when the selection has little text. Gemma 4 E2B names products, brands, places, and plants. SmolVLM2 is the small option.
 - A result panel shows what Cirvue recognized. It says "Could be" when no text in the image confirms the name.
@@ -31,7 +32,7 @@
 - Search by image: share the selected part with an app that you pick.
 - Review: edit the query before the search opens. Cirvue always asks first when the query looks private.
 - Up to three suggestions from the text in your selection.
-- Material 3 Expressive with Material You colors.
+- Material 3 Expressive with Material You colors, rounded icons, and the [Allo](https://allo.joshpuckett.me/) typeface (SIL Open Font License 1.1).
 
 ## Privacy
 
