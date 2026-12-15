@@ -250,7 +250,7 @@ export default async function Home() {
               <a href={repoUrl}>Source code</a>
             </li>
             <li>
-              <a href={fileUrl("docs/ARCHITECTURE.md")}>Architecture</a>
+              <a href={fileUrl("docs/architecture.md")}>Architecture</a>
             </li>
             <li>
               <a href={`${repoUrl}/releases`}>All releases</a>

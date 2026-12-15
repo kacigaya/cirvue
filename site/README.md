@@ -6,7 +6,7 @@ static export built with npm and deployed to GitHub Pages.
 ## Local development
 
 ```bash
-cd web
+cd site
 npm install
 npm run dev
 ```

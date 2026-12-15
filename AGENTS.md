@@ -1,6 +1,6 @@
 # Cirvue
 
-Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, Material 3 Expressive. Read `docs/ARCHITECTURE.md` before you change code.
+Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, Material 3 Expressive. Read `docs/architecture.md` before you change code.
 
 ## Rules
 
@@ -9,17 +9,11 @@ Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, 
 - Do not store screenshots or photos on disk. Keep them in memory and drop them when the screen closes.
 - No Accessibility Service, root, Shizuku, or hidden APIs. Respect `FLAG_SECURE` (a null screenshot).
 - Ask before you add a dependency.
-- UI and UX design decisions belong to the maintainer. Follow `docs/ARCHITECTURE.md` § UI.
-
-## Modules
-
-- `:app`: assistant session, camera, selection overlay, recognition pipeline, search, settings, model downloads.
-- `:ocr`: PP-OCRv6 (small) text detection and recognition on ONNX Runtime. Pure Kotlin pre- and post-processing, no OpenCV.
-- `:vlm`: SmolVLM2-500M (Lite) and Gemma 4 E2B (Full) on llama.cpp (`libmtmd`) through JNI. llama.cpp is a Git submodule at `vlm/src/main/cpp/llama.cpp`, pinned to `v0.9.0`.
+- UI and UX design decisions belong to the maintainer. Follow `docs/architecture.md` § UI.
 
 ## Toolchain
 
-- JDK 21, Gradle 9.9 wrapper, AGP 9.5.1 (built-in Kotlin 2.4.21), compileSdk 37, minSdk 29, targetSdk 36.
+- JDK 21, Gradle 9.9.2 wrapper, AGP 9.5.3 (built-in Kotlin 2.4.21), Compose BOM 2026.11.01, compileSdk 37.2, minSdk 29, targetSdk 37.
 - NDK `29.0.14206865`. Only `arm64-v8a` is built.
 - Clone with `git clone --recursive`, or run `git submodule update --init`.
 
@@ -36,21 +30,30 @@ Do not commit host-specific paths.
 ## Commands
 
 ```sh
+./gradlew testDebugUnitTest lintDebug assembleDebug   # full local gate, same as CI
 ./gradlew :app:assembleDebug          # build the APK
 ./gradlew testDebugUnitTest           # JVM unit tests, all modules
 ./gradlew :app:lintDebug              # Android lint
 uv run tools/readme-art.py            # rebuild assets/readme/ after README image text changes
 ```
 
-Website (`web/`, Next.js static export for GitHub Pages, Node 22+ and npm; see `web/README.md`):
+## Layout
 
-```sh
-cd web && npm ci && npm test && npm run typecheck && NEXT_PUBLIC_BASE_PATH=/cirvue npm run build
-```
+- `app/`: `:app` module. Assistant session, camera, selection overlay, recognition pipeline, search, settings, model downloads.
+- `ocr/`: `:ocr` module. PP-OCRv6 (small) text detection and recognition on ONNX Runtime. Pure Kotlin pre- and post-processing, no OpenCV.
+- `vlm/`: `:vlm` module. SmolVLM2-500M (Lite) and Gemma 4 E2B (Full) on llama.cpp (`libmtmd`) through JNI. llama.cpp is a Git submodule at `vlm/src/main/cpp/llama.cpp`, pinned to `v0.9.0`.
+- `site/`: download website.
+- `docs/`: architecture and device testing.
+- `tools/`: `readme-art.py`.
+- `assets/`: logo and README images.
 
-## Device tests
+## Architecture
 
-Use the redroid container `velin-android` (Android 15, arm64, no camera). See `docs/DEVICE-TESTING.md`.
+See `docs/architecture.md` for the flow, modules, vision packs, query generation, and limits. `CirvueApp` holds the app-wide objects (`Settings`, `ModelStore`, `Recognizer`) without a DI framework.
+
+## Testing
+
+Use the redroid container `velin-android` (Android 15, arm64, no camera). See `docs/device-testing.md`.
 
 ```sh
 export QEMU_LD_PREFIX=$HOME/android-sdk/x86_64-root
@@ -59,6 +62,22 @@ adb -s 127.0.0.1:5555 install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Test models are in `~/cirvue-models` (`ocr/det.onnx`, `ocr/rec.onnx`, `ocr/rec.yml`, `vlm/model.gguf`, `vlm/mmproj.gguf`, `vlm-full/model.gguf`, `vlm-full/mmproj.gguf`).
+
+## Releases
+
+1. Raise `versionCode` and set `versionName` in `app/build.gradle.kts`.
+2. Move the `## Unreleased` entries in `CHANGELOG.md` to a `## X.Y.Z` section.
+3. Push the tag `vX.Y.Z`.
+
+`.github/workflows/release.yml` checks that the tag matches `versionName` and that `CHANGELOG.md` has the section. It runs tests and lint, signs the APK from the `CIRVUE_KEYSTORE_BASE64`, `CIRVUE_KEYSTORE_PASSWORD`, `CIRVUE_KEY_ALIAS`, and `CIRVUE_KEY_PASSWORD` secrets, and runs `apksigner verify`. It publishes `cirvue-X.Y.Z.apk` and `SHA256SUMS.txt`, then deploys the website again. `v0.*` tags become pre-releases.
+
+## Website
+
+`site/` is a Next.js static export for GitHub Pages, built with Node 22+ and npm. See `site/README.md` and `site/AGENTS.md`.
+
+```sh
+cd site && npm ci && npm test && npm run typecheck && NEXT_PUBLIC_BASE_PATH=/cirvue npm run build
+```
 
 ## Git
 
