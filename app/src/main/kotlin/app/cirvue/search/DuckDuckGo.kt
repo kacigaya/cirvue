@@ -3,6 +3,7 @@ package app.cirvue.search
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import java.net.URLEncoder
@@ -26,22 +27,23 @@ object DuckDuckGo {
             vertical.tab?.let { "&ia=$it&iax=$it" }.orEmpty()
 
     /** Opens the results in a Custom Tab, or in any browser if none supports Custom Tabs. */
-    fun open(context: Context, query: String, vertical: Vertical = Vertical.Web): Boolean {
-        val uri = searchUrl(query, vertical).toUri()
-        return try {
-            CustomTabsIntent.Builder()
-                .setShowTitle(true)
-                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
-                .build()
-                .launchUrl(context, uri)
-            true
-        } catch (_: ActivityNotFoundException) {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                true
-            } catch (_: ActivityNotFoundException) {
-                false
-            }
-        }
+    fun open(context: Context, query: String, vertical: Vertical = Vertical.Web): Boolean =
+        openLink(context, searchUrl(query, vertical).toUri())
+}
+
+/** Opens [uri] in a Custom Tab, or in any browser if none supports Custom Tabs. */
+fun openLink(context: Context, uri: Uri): Boolean = try {
+    CustomTabsIntent.Builder()
+        .setShowTitle(true)
+        .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+        .build()
+        .launchUrl(context, uri)
+    true
+} catch (_: ActivityNotFoundException) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }
