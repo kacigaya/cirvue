@@ -21,13 +21,15 @@ The build tools from [Commit451/android-arm-build-tools](https://github.com/Comm
 2. Start Android 15 with a phone screen. Bind `adb` to localhost only:
 
    ```sh
-   sudo docker run -d --privileged --name velin-android \
+   sudo docker run -d --privileged --name android \
      -p 127.0.0.1:5555:5555 redroid/redroid:15.0.0_64only-latest \
      androidboot.redroid_width=1080 androidboot.redroid_height=2400 \
      androidboot.redroid_dpi=420 androidboot.redroid_gpu_mode=guest
    ```
 
-3. Wait until `sudo docker exec velin-android getprop sys.boot_completed` prints `1`. This takes about 45 seconds.
+3. Wait until `sudo docker exec android getprop sys.boot_completed` prints `1`. This takes about 45 seconds.
+
+On this host, skip step 2 when the persistent container `android` exists. Its `/data` with the installed apps lives in the container layer, not a volume. After a reboot it needs `sudo docker start android`; its restart policy is `no`.
 
 ## Connect and install
 
@@ -51,8 +53,10 @@ adb -s 127.0.0.1:5555 shell am start -n app.cirvue/.MainActivity
 ## Stop
 
 ```sh
-sudo docker rm -f velin-android
+sudo docker stop android
 ```
+
+On this host, do not run `docker rm -f android` unless you intend to wipe the Android data of every project.
 
 ## Limits
 

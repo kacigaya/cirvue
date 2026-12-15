@@ -53,7 +53,7 @@ See `docs/architecture.md` for the flow, modules, vision packs, query generation
 
 ## Testing
 
-Use the redroid container `velin-android` (Android 15, arm64, no camera). See `docs/device-testing.md`.
+Use the redroid container `android` (Android 15, arm64, no camera; renamed from velin-android, image tag `android:hardened`). ADB on 127.0.0.1:5555 is firewall-restricted to root and ubuntu; other local users get connection refused. See `docs/device-testing.md`.
 
 ```sh
 export QEMU_LD_PREFIX=$HOME/android-sdk/x86_64-root
