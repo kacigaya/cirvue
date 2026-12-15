@@ -61,6 +61,7 @@ android {
 dependencies {
     implementation(project(":ocr"))
     implementation(project(":vlm"))
+    implementation(libs.kit.ui)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
