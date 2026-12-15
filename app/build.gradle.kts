@@ -5,14 +5,18 @@ plugins {
 
 android {
     namespace = "app.cirvue"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     // Also used to strip native debug symbols from the APK.
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         applicationId = "app.cirvue"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         // The vision runtime is built for 64-bit ARM only. See vlm/build.gradle.kts.

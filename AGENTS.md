@@ -19,7 +19,7 @@ Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, 
 
 ## Toolchain
 
-- JDK 21, Gradle 9.9 wrapper, AGP 9.5.1 (built-in Kotlin 2.4.21), compileSdk 37, minSdk 29, targetSdk 36.
+- JDK 21, Gradle 9.9.2 wrapper, AGP 9.5.3 (built-in Kotlin 2.4.21), Compose BOM 2026.11.01, compileSdk 37.2, minSdk 29, targetSdk 37.
 - NDK `29.0.14206865`. Only `arm64-v8a` is built.
 - Clone with `git clone --recursive`, or run `git submodule update --init`.
 
