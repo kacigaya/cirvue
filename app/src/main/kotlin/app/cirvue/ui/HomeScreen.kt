@@ -80,6 +80,7 @@ fun HomeScreen(
     onChooseImage: () -> Unit,
     onDownload: (ModelPack) -> Unit,
     onRemove: (ModelPack) -> Unit,
+    onAbout: () -> Unit,
 ) {
     val states by models.states.collectAsStateWithLifecycle()
     val review by settings.reviewQuery.collectAsStateWithLifecycle()
@@ -229,7 +230,7 @@ fun HomeScreen(
                 SegmentedListItem(
                     checked = review,
                     onCheckedChange = settings::setReviewQuery,
-                    shapes = ListItemDefaults.segmentedShapes(0, 2),
+                    shapes = ListItemDefaults.segmentedShapes(0, 3),
                     colors = rowColors(),
                     modifier = Modifier.readable(),
                     supportingContent = { Text(stringResource(R.string.setting_review_detail)) },
@@ -238,13 +239,23 @@ fun HomeScreen(
             }
             item {
                 SegmentedListItem(
-                    shapes = ListItemDefaults.segmentedShapes(1, 2),
+                    shapes = ListItemDefaults.segmentedShapes(1, 3),
                     colors = rowColors(),
                     modifier = Modifier.readable(),
                     leadingContent = {
                         IconBadge(R.drawable.ic_lightbulb, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     },
                 ) { Text(stringResource(R.string.tip_camera_shortcut), style = MaterialTheme.typography.bodyMedium) }
+            }
+            item {
+                SegmentedListItem(
+                    onClick = onAbout,
+                    shapes = ListItemDefaults.segmentedShapes(2, 3),
+                    colors = rowColors(),
+                    modifier = Modifier.readable(),
+                    supportingContent = { Text(stringResource(R.string.setting_about_detail)) },
+                    trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), null) },
+                ) { Text(stringResource(R.string.setting_about)) }
             }
             item {
                 Row(Modifier.readable().padding(top = 16.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
