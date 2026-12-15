@@ -3,6 +3,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val releaseKeystore = providers.environmentVariable("CIRVUE_KEYSTORE")
+    .orElse(providers.gradleProperty("cirvue.keystore"))
+val releaseStorePassword = providers.environmentVariable("CIRVUE_KEYSTORE_PASSWORD")
+    .orElse(providers.gradleProperty("cirvue.keystorePassword"))
+val releaseKeyAlias = providers.environmentVariable("CIRVUE_KEY_ALIAS")
+    .orElse(providers.gradleProperty("cirvue.keyAlias"))
+val releaseKeyPassword = providers.environmentVariable("CIRVUE_KEY_PASSWORD")
+    .orElse(providers.gradleProperty("cirvue.keyPassword"))
+
 android {
     namespace = "app.cirvue"
     compileSdk {
@@ -23,8 +32,21 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    signingConfigs {
+        if (listOf(releaseKeystore, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+                .all { it.isPresent }) {
+            create("release") {
+                storeFile = file(releaseKeystore.get())
+                storePassword = releaseStorePassword.get()
+                keyAlias = releaseKeyAlias.get()
+                keyPassword = releaseKeyPassword.get()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
