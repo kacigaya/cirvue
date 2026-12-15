@@ -43,6 +43,28 @@
     <string name="action_delete">Delete</string>
     <string name="setting_review">Review query before searching</string>
     <string name="setting_review_detail">Edit the text before it goes to DuckDuckGo</string>
+    <string name="setting_about">About</string>
+    <string name="setting_about_detail">Developer, source code, and licenses</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_developer_name" translatable="false">Gaya KACI</string>
+    <string name="about_developer_link" translatable="false">github.com/kacigaya</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_source">Source code</string>
+    <string name="about_source_link" translatable="false">github.com/kacigaya/cirvue</string>
+    <string name="about_app_license">Cirvue license</string>
+    <string name="about_app_license_name" translatable="false">GNU GPL 3.0</string>
+    <string name="about_licenses">Open-source licenses</string>
+    <plurals name="about_licenses_summary">
+        <item quantity="one">%1$d component · %2$s</item>
+        <item quantity="other">%1$d components · %2$s</item>
+    </plurals>
+    <plurals name="licenses_subtitle">
+        <item quantity="one">%d open-source component</item>
+        <item quantity="other">%d open-source components</item>
+    </plurals>
+    <string name="action_back">Back</string>
     <string name="privacy_note">Images stay on this device unless you share one. Only the search text goes to DuckDuckGo.</string>
 
     <!-- Search overlay -->
