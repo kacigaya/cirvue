@@ -113,3 +113,5 @@ The debug APK is in `app/build/outputs/apk/debug/`.
 - Cirvue reads the digits of a product code, not the bars. It reads no QR codes.
 
 The README images use the [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) typeface, under the SIL Open Font License 1.1.
+
+Cirvue is free software under the [GNU General Public License v3.0 or later](LICENSE).
