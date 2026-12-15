@@ -95,11 +95,10 @@ In an existing clone, run `git submodule update --init`.
 The debug APK is in `app/build/outputs/apk/debug/`.
 
 <details>
-<summary><b>Documentation and README images</b></summary>
+<summary><b>Documentation</b></summary>
 
 - [Architecture](docs/architecture.md): flow, modules, query generation, and limits.
 - [Device testing](docs/device-testing.md): run Cirvue in an Android container.
-- README images: `uv run tools/readme-art.py` builds the images in `assets/readme/`. Run it after a change to their texts.
 
 </details>
 

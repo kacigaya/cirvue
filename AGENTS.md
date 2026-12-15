@@ -34,7 +34,6 @@ Do not commit host-specific paths.
 ./gradlew :app:assembleDebug          # build the APK
 ./gradlew testDebugUnitTest           # JVM unit tests, all modules
 ./gradlew :app:lintDebug              # Android lint
-uv run tools/readme-art.py            # rebuild assets/readme/ after README image text changes
 ```
 
 ## Layout
@@ -44,7 +43,6 @@ uv run tools/readme-art.py            # rebuild assets/readme/ after README imag
 - `vlm/`: `:vlm` module. SmolVLM2-500M (Lite) and Gemma 4 E2B (Full) on llama.cpp (`libmtmd`) through JNI. llama.cpp is a Git submodule at `vlm/src/main/cpp/llama.cpp`, pinned to `v0.9.0`.
 - `site/`: download website.
 - `docs/`: architecture and device testing.
-- `tools/`: `readme-art.py`.
 - `assets/`: logo and README images.
 
 ## Architecture
