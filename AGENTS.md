@@ -1,6 +1,6 @@
 # Cirvue
 
-Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, Material 3 Expressive. Read `docs/ARCHITECTURE.md` before you change code.
+Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, Material 3 Expressive. Read `docs/architecture.md` before you change code.
 
 ## Rules
 
@@ -9,7 +9,7 @@ Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, 
 - Do not store screenshots or photos on disk. Keep them in memory and drop them when the screen closes.
 - No Accessibility Service, root, Shizuku, or hidden APIs. Respect `FLAG_SECURE` (a null screenshot).
 - Ask before you add a dependency.
-- UI and UX design decisions belong to the maintainer. Follow `docs/ARCHITECTURE.md` § UI.
+- UI and UX design decisions belong to the maintainer. Follow `docs/architecture.md` § UI.
 
 ## Modules
 
@@ -50,7 +50,7 @@ cd site && npm ci && npm test && npm run typecheck && NEXT_PUBLIC_BASE_PATH=/cir
 
 ## Device tests
 
-Use the redroid container `velin-android` (Android 15, arm64, no camera). See `docs/DEVICE-TESTING.md`.
+Use the redroid container `velin-android` (Android 15, arm64, no camera). See `docs/device-testing.md`.
 
 ```sh
 export QEMU_LD_PREFIX=$HOME/android-sdk/x86_64-root

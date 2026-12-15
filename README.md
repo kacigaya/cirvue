@@ -3,8 +3,8 @@
 <picture><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="assets/readme/dark/banner-m.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/banner.svg"><source media="(max-width: 640px)" srcset="assets/readme/light/banner-m.svg"><img src="assets/readme/light/banner.svg" alt="Cirvue: A private alternative to Circle to Search" width="100%"></picture>
 
 <a href="https://github.com/kacigaya/cirvue/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-download.svg"><img src="assets/readme/light/btn-download.svg" alt="Download APK"></picture></a>
-<a href="docs/ARCHITECTURE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-architecture.svg"><img src="assets/readme/light/btn-architecture.svg" alt="Architecture"></picture></a>
-<a href="docs/DEVICE-TESTING.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-testing.svg"><img src="assets/readme/light/btn-testing.svg" alt="Device testing"></picture></a>
+<a href="docs/architecture.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-architecture.svg"><img src="assets/readme/light/btn-architecture.svg" alt="Architecture"></picture></a>
+<a href="docs/device-testing.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/btn-testing.svg"><img src="assets/readme/light/btn-testing.svg" alt="Device testing"></picture></a>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-device.svg"><img src="assets/readme/light/badge-device.svg" alt="On-device AI"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/badge-upload.svg"><img src="assets/readme/light/badge-upload.svg" alt="No image upload"></picture>
@@ -97,8 +97,8 @@ The debug APK is in `app/build/outputs/apk/debug/`.
 <details>
 <summary><b>Documentation and README images</b></summary>
 
-- [Architecture](docs/ARCHITECTURE.md): flow, modules, query generation, and limits.
-- [Device testing](docs/DEVICE-TESTING.md): run Cirvue in an Android container.
+- [Architecture](docs/architecture.md): flow, modules, query generation, and limits.
+- [Device testing](docs/device-testing.md): run Cirvue in an Android container.
 - README images: `uv run tools/readme-art.py` builds the images in `assets/readme/`. Run it after a change to their texts.
 
 </details>
