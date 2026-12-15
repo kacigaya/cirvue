@@ -42,10 +42,10 @@ Do not commit host-specific paths.
 uv run tools/readme-art.py            # rebuild assets/readme/ after README image text changes
 ```
 
-Website (`web/`, Next.js static export for GitHub Pages, Node 22+ and npm; see `web/README.md`):
+Website (`site/`, Next.js static export for GitHub Pages, Node 22+ and npm; see `site/README.md`):
 
 ```sh
-cd web && npm ci && npm test && npm run typecheck && NEXT_PUBLIC_BASE_PATH=/cirvue npm run build
+cd site && npm ci && npm test && npm run typecheck && NEXT_PUBLIC_BASE_PATH=/cirvue npm run build
 ```
 
 ## Device tests
