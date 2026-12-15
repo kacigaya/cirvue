@@ -1,11 +1,11 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
-composeBom = "2026.11.01"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.0"
 coreKtx = "1.19.1"
-camera = "1.6.2"
+camera = "1.7.0"
 browser = "1.10.0"
 coroutines = "1.11.0"
 # Do not upgrade past 1.28.0: 1.29+ ships Microsoft 1DS telemetry for Android (an auto-start
