@@ -135,8 +135,10 @@ Material 3 Expressive with dynamic color, edge-to-edge, `MotionScheme.expressive
 2. Setup section, while a required step is open. It shows "N of 2 done" and one row per step: the assistant role (opens the default-apps settings), text recognition (download button and progress), and "Add a vision pack" (scrolls to the models). The vision row is gone when a vision pack is installed.
 3. When Cirvue is the assistant and text recognition is installed, a "Ready to search" card replaces the setup section.
 4. Models section. One row per pack ("Text recognition", "Visual recognition · Lite", "Visual recognition · Full"), with size, state, and a trailing download, cancel, or delete action. Progress shows as a wavy linear indicator. On a phone with too little memory, the Full row shows a message in place of the download button.
-5. Settings section. A switch "Review query before searching", and a tip about the Camera search shortcut.
+5. Settings section. A switch "Review query before searching", a tip about the Camera search shortcut, and an "About" row.
 6. A short privacy line at the bottom.
+
+**About (`MainActivity`)**: kit's `AboutScreen`, `LicensesScreen`, and `LicenseTextScreen` in the Cirvue theme. About shows the version, the developer, the source code link, the Cirvue license (GPL 3.0), and the open-source licenses. A license entry opens its text from `res/raw`. Links open in a Custom Tab. System back returns one page.
 
 **Search overlay (`SearchActivity`)**: the image fills the screen, edge to edge.
 1. On enter, a scrim fades in and a soft gradient glow sweeps the screen edges.

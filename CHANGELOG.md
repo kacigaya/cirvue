@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- About screen in Settings: version, developer, source code, the Cirvue license, and open-source licenses.
+
 ## 0.1.0
 
 First pre-release of Cirvue, a private alternative to Circle to Search. Recognition runs on your phone. Only the search text goes to DuckDuckGo.
