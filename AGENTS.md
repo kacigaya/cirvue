@@ -9,13 +9,15 @@ Privacy-first Android alternative to Circle to Search. Kotlin, Jetpack Compose, 
 - Do not store screenshots or photos on disk. Keep them in memory and drop them when the screen closes.
 - No Accessibility Service, root, Shizuku, or hidden APIs. Respect `FLAG_SECURE` (a null screenshot).
 - Ask before you add a dependency.
+- If a runtime dependency changes, update `OpenSourceLicenses` in `app/src/main/kotlin/app/cirvue/ui/OpenSourceLicenses.kt` and its texts in `app/src/main/res/raw`. Check the list against `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`. Take each license from the dependency POM or the upstream LICENSE file.
 - UI and UX design decisions belong to the maintainer. Follow `docs/architecture.md` § UI.
 
 ## Toolchain
 
 - JDK 21, Gradle 9.9.4 wrapper, AGP 9.5.3 (built-in Kotlin 2.5.0), Compose BOM 2026.12.00, compileSdk 37.2, minSdk 29, targetSdk 37.
 - NDK `29.0.14206865`. Only `arm64-v8a` is built.
-- Clone with `git clone --recursive`, or run `git submodule update --init`.
+- Clone with `git clone --recursive`, or run `git submodule update --init --recursive`.
+- kit is a Git submodule at `kit/` (https://github.com/kacigaya/kit), included with `includeBuild`. It needs its own `local.properties` (copy the app's) or `ANDROID_HOME`. Update it with `git submodule update --remote kit`.
 
 ### Host-specific setup (this aarch64 Linux host only)
 
@@ -40,6 +42,7 @@ Do not commit host-specific paths.
 
 - `app/`: `:app` module. Assistant session, camera, selection overlay, recognition pipeline, search, settings, model downloads.
 - `ocr/`: `:ocr` module. PP-OCRv6 (small) text detection and recognition on ONNX Runtime. Pure Kotlin pre- and post-processing, no OpenCV.
+- `kit/`: kit submodule. Shared Compose components (`app.kit:ui`). The app uses `AboutScreen`, `LicensesScreen`, and `LicenseTextScreen`, and keeps its own theme.
 - `vlm/`: `:vlm` module. SmolVLM2-500M (Lite) and Gemma 4 E2B (Full) on llama.cpp (`libmtmd`) through JNI. llama.cpp is a Git submodule at `vlm/src/main/cpp/llama.cpp`, pinned to `v0.9.0`.
 - `site/`: download website.
 - `docs/`: architecture and device testing.

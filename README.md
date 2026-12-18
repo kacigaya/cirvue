@@ -78,13 +78,15 @@ The app sends requests to these services:
 
 Requirements: JDK 21, the Android SDK (compile SDK 37), and NDK `29.0.14206865`.
 
-llama.cpp is a Git submodule. Clone with submodules:
+llama.cpp and [kit](https://github.com/kacigaya/kit) (the shared UI components) are Git submodules. Clone with submodules:
 
 ```sh
 git clone --recursive https://github.com/kacigaya/cirvue.git
 ```
 
-In an existing clone, run `git submodule update --init`.
+In an existing clone, run `git submodule update --init --recursive`.
+
+kit is built from source with its own `local.properties`. Copy `local.properties` into `kit/`, or set `ANDROID_HOME`.
 
 ```sh
 ./gradlew :app:assembleDebug
