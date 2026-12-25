@@ -62,6 +62,7 @@ fun AboutPages(page: AboutPage, onPage: (AboutPage?) -> Unit) {
                     AboutDeveloperRow(
                         name = stringResource(R.string.about_developer_name),
                         summary = stringResource(R.string.about_developer_link),
+                        avatar = painterResource(R.drawable.developer_avatar),
                         openIcon = open,
                         onClick = { openLink(context, DEVELOPER_URL.toUri()) },
                     )
