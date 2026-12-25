@@ -5,8 +5,8 @@ Use the [issue tracker](https://github.com/kacigaya/cirvue/issues) for bugs and 
 ## Set up
 
 1. Install JDK 21 and the Android SDK with platform 37.2, NDK `29.0.14206865`, and CMake.
-2. Clone with `git clone --recursive`, or run `git submodule update --init --recursive`. llama.cpp is a submodule at `vlm/src/main/cpp/llama.cpp`, and kit at `kit`.
-3. Set `sdk.dir` in an untracked `local.properties` file, and copy it into `kit/`. Or set `ANDROID_HOME`.
+2. Clone with `git clone --recursive`, or run `git submodule update --init --recursive`. llama.cpp is a submodule at `vlm/src/main/cpp/llama.cpp`.
+3. Set `sdk.dir` in an untracked `local.properties` file, or set `ANDROID_HOME`.
 4. Read [the architecture](docs/architecture.md).
 5. Run `./gradlew :app:assembleDebug`.
 
