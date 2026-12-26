@@ -20,17 +20,16 @@
 <details>
 <summary><b>All features</b></summary>
 
-- Hold the power button to open Cirvue over any app. Cirvue becomes your digital assistant.
-- Select what you want to search: draw a circle, drag a box, or tap a line of text.
-- Search from a photo: use the camera or pick an image from your gallery.
-- Copy text from the screen: pick the Text tool, tap or drag over lines, then Copy or Search. Copied text stays on your phone.
-- Text recognition on the device with PP-OCRv6 (50 languages).
-- Object recognition on the device when the selection has little text. Gemma 4 E2B names products, brands, places, and plants. SmolVLM2 is the small option.
-- A result panel shows what Cirvue recognized. It says "Could be" when no text in the image confirms the name.
+- Set Cirvue as your digital assistant, then hold the power button to open it over any app.
+- Draw a circle, drag a box, or tap a line of text to search.
+- Search from the camera or a gallery image.
+- Copy or search screen text with the Text tool. Copied text stays on your phone.
+- Recognize text on the device in 50 languages.
+- Recognize products, brands, places, and plants on the device when the selection has little text. The result says "Could be" when no text in the image confirms the name.
 - Open the DuckDuckGo web, image, or shopping results.
-- Product codes: Cirvue reads the digits under a barcode and searches for the code.
+- Search for a product code from the digits under a barcode.
 - Search by image: share the selected part with an app that you pick.
-- Review: edit the query before the search opens. Cirvue always asks first when the query looks private.
+- Edit the query before the search opens. Cirvue always asks first when the query looks private.
 - Up to three suggestions from the text in your selection.
 - Material 3 Expressive with Material You colors, rounded icons, and the [Allo](https://allo.joshpuckett.me/) typeface (SIL Open Font License 1.1).
 
@@ -46,7 +45,7 @@ Download the APK from the [newest release](https://github.com/kacigaya/cirvue/re
 
 <h2 id="models"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-models.svg"><img src="assets/readme/light/h-models.svg" alt="Models"></picture></h2>
 
-Cirvue does not include models in the APK. Download them from the home screen. Each file comes from a pinned revision, and Cirvue checks its SHA-256 before use.
+The APK does not include models. Download them from the home screen. Cirvue pins each file to a revision and checks its SHA-256 before use.
 
 | Pack | Model | Size | License |
 |---|---|---|---|
@@ -54,20 +53,18 @@ Cirvue does not include models in the APK. Download them from the home screen. E
 | Visual recognition · Lite | [SmolVLM2-500M Q8_0](https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF) | 546 MB | Apache-2.0 |
 | Visual recognition · Full | [Gemma 4 E2B Q4_0](https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF) | 3.4 GB | Apache-2.0 |
 
-Install one visual pack. Full gives better names and needs a phone with 8 GB of memory. Cirvue uses Full when both packs are installed. Without models, you type the query yourself.
+Install one visual pack. Full gives better names. Cirvue uses Full when both packs are installed. Without models, you type the query yourself.
 
 <h2 id="privacy"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-privacy.svg"><img src="assets/readme/light/h-privacy.svg" alt="Privacy"></picture></h2>
 
 - No account, no analytics, no ads, no telemetry.
 - No Google Play services, Accessibility Service, root, or hidden APIs.
 - Cirvue uploads no image. Only the text query goes to DuckDuckGo.
-- An image leaves Cirvue only when you tap "Search by image" and pick an app in the Android share sheet. That app then follows its own privacy policy.
-- A query with an email address, a long number, or a long text from your screen waits for you. You see it before it leaves the device.
+- An image leaves Cirvue only when you tap "Search by image" and pick an app. That app follows its own privacy policy.
+- You review any query with an email address, a long number, or a long text before it leaves the device.
 - Screenshots and photos stay in memory. Cirvue drops them when the screen closes.
 - Apps that block screenshots (`FLAG_SECURE`) stay blocked.
 - Search opens in your browser through Custom Tabs. Cirvue adds no tracking parameters.
-
-The app sends requests to these services:
 
 | Service | Use | Data sent |
 |---|---|---|
@@ -78,7 +75,7 @@ The app sends requests to these services:
 
 Requirements: JDK 21, the Android SDK (compile SDK 37), and NDK `29.0.14206865`.
 
-llama.cpp is a Git submodule. Clone with submodules:
+Clone with submodules, which include llama.cpp:
 
 ```sh
 git clone --recursive https://github.com/kacigaya/cirvue.git
@@ -106,11 +103,10 @@ The debug APK is in `app/build/outputs/apk/debug/`.
 
 <h2 id="limits"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/h-limits.svg"><img src="assets/readme/light/h-limits.svg" alt="Limits"></picture></h2>
 
-- 64-bit ARM only.
 - Strongly rotated text reads less well.
 - Tap selects the text line under your finger. Without text, it selects a square around the tap point.
 - A recognized name can be wrong. Check it before you buy.
-- Cirvue cannot find similar products or copies of an image by itself. Use "Search by image" for that.
+- Cirvue cannot find similar products or copies of an image. Use "Search by image" for that.
 - Cirvue reads the digits of a product code, not the bars. It reads no QR codes.
 
 The README images use the [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) typeface, under the SIL Open Font License 1.1.
